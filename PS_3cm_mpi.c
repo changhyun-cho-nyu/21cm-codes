@@ -11,7 +11,8 @@
     - Jalpha    : /J_alpha_He dataset (stars) + /Jalpha_AGN_He dataset (AGN)
     - Prefactor : 1.67/sqrt(10) uK * (Omega_b h^2 / 0.023) * sqrt(0.15/(Omega_m h^2) * (1+z))
                   (= 1.67 uK ((1+z)/10)^1/2 for Planck values, as global_snaps_clean.ipynb)
-    - S_alpha   : He II Gunn-Peterson depth 6e3 x_HeII ((1+z)/7)^1.5 (paper eq.)
+    - S_alpha   : He II Gunn-Peterson depth (pi e^2 f lambda / m_e c) n_HeII / H(z), local n_HeII (paper App. A;
+                  was 6e3 x_HeII ((1+z)/7)^1.5 before 2026-11-29)
     - Signal    : x_HeII x SpectralDensity, redshift space (see HE_REDSHIFT_SPACE)
 
   Author: Changhyun
@@ -85,6 +86,7 @@ typedef long long myint;
 #define A_10_HE   1.95434e-12     /* spontaneous emission [s^-1]: 3 (nu_He/nu_21)^3 A_21 (electron-spin M1, g_u = 1);
                                     McQuinn & Switzer 2009: 1.95e-12, Bagla & Loeb 2009: 1.96e-12 */
 #define F_ALPHA_HE 0.4162        /* oscillator strength             */
+#define LAMBDA_HE_LYA 3.03783e-6 /* He II Ly-alpha wavelength [cm] (303.783 A) */
 
 #define E_CHARGE  4.80320425e-10 /* statC (cgs) */
 #define M_ELEC       9.10938356e-28 /* g           */
@@ -206,10 +208,12 @@ static inline double x_c_He(double T_K, double n_e_cgs, double Tcmb)
  * S_alpha for He II Ly-alpha: Chuzhoy & Shapiro wing approximation with the
  * He II Gunn-Peterson depth (the H I coefficient 0.803 is kept: for He II it
  * would be ~4x larger, but S_alpha > 0.99 wherever He II exists either way)
+ * tau_GP = (pi e^2 f lambda / m_e c) n_HeII / H(z), the cell's own proper n_HeII (paper, App. A; 2026-11-29).
+ * Was 6e3 x_HeII ((1+z)/7)^1.5 (mean density, no 1+delta): S_alpha differs by < 0.3% up to
+ * 1+delta = 1000, <~ 0.03% on dT_b^He; the maps made before were not rerun (user, 2026-11-29).
  * ================================================================== */
-static inline double S_alpha_He(double z, double T_K, double x_HeII)
+static inline double S_alpha_He(double tau, double T_K)
 {
-    double tau = 6.0e3 * x_HeII * pow((1.0 + z) / 7.0, 1.5);
     return exp(-0.803 * pow(T_K, -2.0/3.0) * pow(1.0e-6 * tau, 1.0/3.0));
 }
 
@@ -339,6 +343,9 @@ int main(int argc, char **argv)
     double prefactor_He = 1.0e6 * pow(C_LIGHT, 3) * H_PLANCK * A_10_HE * HE3_H * nH_mean
                         / (32.0 * M_PI * K_BOLTZ * NU_HE * NU_HE * Hz_cgs * (1.0 + z));
 
+    /* He II Gunn-Peterson depth per proper n_HeII [cm^3]: tau_GP = gp_He * n_HeII (S_alpha_He) */
+    double gp_He = M_PI * E_CHARGE * E_CHARGE * F_ALPHA_HE * LAMBDA_HE_LYA / (M_ELEC * C_LIGHT * Hz_cgs);
+
     /* -------------------------------------------------------------- */
     /* Load precomputed J_alpha_He field from HDF5 (stars).           */
     /* Stored value = J_alpha_He [ph/s/cm^2/Hz/sr].                   */
@@ -424,7 +431,7 @@ int main(int argc, char **argv)
             /* [CHANGE 3] sum stellar + AGN J_alpha_He before computing xa */
             double Jalpha = Jalpha_field[(size_t)(i*N + j)*N + k]
                           + Jalpha_AGN_field[(size_t)(i*N + j)*N + k];
-            double xa     = xa_const * S_alpha_He(z, T_K, x_HeII) * Jalpha;
+            double xa     = xa_const * S_alpha_He(gp_He * num_HeII_cgs, T_K) * Jalpha;
             double xc     = x_c_He(T_K, num_e_cgs, tcmb);
             double Tspin  = T_spin_He(tcmb, T_K, xc, xa);
 

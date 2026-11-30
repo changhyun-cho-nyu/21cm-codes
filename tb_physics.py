@@ -18,7 +18,8 @@ delta T_b of the 21 cm and 3.46 cm lines cell by cell, written independently of 
           tau_GP = 3e5 x_HI ((1+z)/7)^1.5
   both:   x_c = T*/(A10 T_g) (k_HH n_HI + k_eH n_e + k_pH n_p)
           (Furlanetto, Oh & Briggs 2006 tables, log-log interpolation, held beyond the ends)
-  3.46cm: the same with 9, A10_He, T*_He, tau_GP = 6e3 x_HeII ((1+z)/7)^1.5;
+  3.46cm: the same with 9, A10_He, T*_He, tau_GP = (pi e^2 f lambda_HeII / m_e c) n_HeII / H(z), local n_HeII
+          (was 6e3 x_HeII ((1+z)/7)^1.5 before 2026-11-29);
           x_c = T*_He/(A10_He T_g) n_e sqrt(8kT/(pi m_e c^2)) c (14.3 eV/kT) a0^2   (McQuinn & Switzer 2009)
   dT_b = P sig (1 - T_g/T_S) [x_CMB], sig = x(1+delta) of the signal; P = tau T_S/(1+z) at <n_H>, exact, with
   H(z) including Lambda: 3 c^3 h A10 n/(32 pi k nu^2 H) (H), c^3 h A10 [3He/H] n/(32 pi k nu^2 H) (3He+).
@@ -48,6 +49,7 @@ HE3_H = 1.0e-5
 OMEGA_L_DEFAULT = 0.6902672
 Z_DEC = 124.8                                 # Zier+26 Eq. 27 (no-heating reference)
 LAMBDA_LYA = 1215.67e-8                       # cm
+LAMBDA_LYA_HE = 303.783e-8                    # cm, He II Ly-alpha
 SPIN_MODEL_DEFAULT = 1                        # 21 cm: 1 = Hirata S~/T_c, exact local tau_GP, x_CMB (2026-11-15); 0 = before
 
 # Furlanetto, Oh & Briggs (2006) Table 2: kappa_10 [cm^3 s^-1]; p-H from Furlanetto & Furlanetto (2007)
@@ -198,6 +200,7 @@ class Line:
             self.Tst, self.A, nu, kxa = H_PL * NU_HE / K_B, A_HE, NU_HE, 9.0
             self.P = 1e6 * C**3 * H_PL * self.A * HE3_H * nH_mean / (32.0 * np.pi * K_B * nu**2 * Hz * (1.0 + z))  # uK
             self.unit = "uK"
+            self.gp_c = np.pi * E_CGS**2 * F_ALPHA * LAMBDA_LYA_HE / (M_E * C * Hz)       # tau_GP per n_HeII [cm^3]
         self.xa_c = 16.0 * np.pi**2 * self.Tst * E_CGS**2 * F_ALPHA / (kxa * self.A * self.Tg * M_E * C)
 
     def t_ref(self, rho, rho_mean):
@@ -244,7 +247,9 @@ class Line:
                 return self.P * sig * (1.0 - self.Tg / TS) * xcmb, xc, A * S
             S = np.exp(-0.803 * T**(-2.0 / 3.0) * (1e-6 * 3.0e5 * xHI * ((1.0 + z) / 7.0)**1.5)**(1.0 / 3.0))
         else:
-            S = np.exp(-0.803 * T**(-2.0 / 3.0) * (1e-6 * 6.0e3 * (fII / Y_HE) * ((1.0 + z) / 7.0)**1.5)**(1.0 / 3.0))
+            # tau_GP from the cell's proper n_HeII = fII nH (paper App. A; 2026-11-29). Was 6e3 x_HeII ((1+z)/7)^1.5 (mean
+            # density, no 1+delta): S differs by < 0.3% up to 1+delta = 1000, <~0.03% on dT_b^He; maps not rerun (user)
+            S = np.exp(-0.803 * T**(-2.0 / 3.0) * (1e-6 * self.gp_c * fII * nH)**(1.0 / 3.0))
             sigma = (14.3 * EV / (K_B * T)) * A0**2
             xc = self.Tst / (self.A * self.Tg) * ne * np.sqrt(8.0 * K_B * T / (np.pi * M_E * C**2)) * C * sigma
         xa = self.xa_c * S * J
