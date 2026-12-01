@@ -753,3 +753,88 @@ Findings there that bear on Lumina itself (details and numbers in `xray/NOTES.md
 - **Lumina's neutral-IGM heating (§7, `check_ref_T.py`: 10²–10³ K at z ≈ 10) is mostly X-ray heating:** Lumina has the same X-ray model (HMXB + hot ISM, `MRT_XRAY`; manuscript l. 216–219); the 50 cMpc run with it matches Lumina's global signal to ≤ 1.5% at z = 9–7, the run without it is at +4.7 instead of +19 mK at z = 10.
 - **Temperature floor:** `MinGasTemp = 5` K in the X-ray runs; at z = 15 about a third of the neutral H I gas cells sit at it. Lumina's is also 5 K (snapshot `Parameters` group, checked 2026-11-16), so it limits the cosmic-dawn absorption in the main maps.
 - **Pixel temperature at z = 15 (gas-cell test, same gas resolution as Lumina):** 128³ pixels (0.39 cMpc) overstate the harmonic-mean T of the neutral H I 2–5×; Lumina's 640³ pixels are twice as large, so the "21 cm at z ≳ 10 is an upper limit" statement (§6.2, CLAUDE.md) is, if anything, understated.
+
+## 9. Paper numbers verified against the data (2026-12-01)
+
+Every number below was recomputed on 2026-12-01 from the production outputs on ORCD, read-only. It matches the manuscript as of that date, so it does not need to be checked again unless the underlying data change. The method is the notebooks' own: power spectra rebinned to 10 per decade (mode-weighted, `rebin_ps`), read with a log-log `ps_at`; VID numbers from `VID/*/VID_*_stats.csv` and the histograms (linear bin widths); gas-cell means from `cell_test_summary.csv`. The full audit is in `21cm_manuscript/final-audit-2026-12-01/AUDIT_round2_2026-12-01.md`.
+
+- **He VID** (`VID/He_cell`):
+  - At z = 5: 68 per cent of voxels between p16 4.4×10⁻³ and p84 0.109 µK; median 0.0164; maximum 25.3 µK.
+  - Median 1.87×10⁻⁴ µK at z = 3.37.
+  - P(> 3 µK): 1.62×10⁻³ at z = 5, 3.22×10⁻³ at z = 3.5 (×1.98) and 3.08×10⁻³ at z = 3.37 (×1.90). Across the restart (121 → 126) it goes 1.94 → 2.68×10⁻³ (×1.38).
+  - σ: 0.252 at z = 6, 0.302 at z = 5, 0.386 at z = 4, 0.385 at z = 3.37.
+  - σ/mean: 2.84 at z = 6, 6.50 at z = 3.37.
+  - Skewness 14.70 / 16.55 and kurtosis 335 / 410 at z = 4 / 3.37.
+  - At z = 6: skewness 11.0, kurtosis 228, BC 0.527.
+  - BC 0.642 at z = 4 and 0.697 at z = 3. BC crosses 5/9 at z ≈ 5.3, between 0.546 at z = 5.50 and 0.559 at z = 5.23.
+  - Restart step: σ +18.9 per cent (0.312 → 0.371).
+  - Self-shielding step: σ −19.0 per cent (0.385 → 0.312); mean −20 per cent (0.0592 → 0.0472, map means).
+  - No negative or zero voxels.
+- **H VID** (`VID/H_wf`):
+  - All 47 maps at z = 5.75–9.25 have every voxel > 0 (minimum 1.9×10⁻⁶ mK).
+  - At z = 5: skewness 64.2, kurtosis 9175. There are 1019 voxels above 300 mK (fraction 3.9×10⁻⁶), and they carry 0.73 of the fourth moment.
+  - x̄_HII,V = 0.967 at z = 5.56.
+- **He power spectrum** (`cell_test_ps/PS_cell_He_NNN.out`), Δ² in µK²:
+  - z = 5: 3.96×10⁻⁴ at k = 0.1, 4.19×10⁻³ at k = 0.5, 9.94×10⁻³ at k = 1.
+  - z = 4.00: 3.19×10⁻⁴ at k = 0.1.
+  - z = 6 → 5 at k = 0.1: 8.30 → 3.96×10⁻⁴.
+  - k = 0.5 between 3.94 and 5.26×10⁻³ for z = 6–3.37.
+  - k = 0.1 at z = 3.5: 2.64×10⁻⁴.
+  - z = 5 → 3.37 at k = 0.1: −30 per cent.
+  - Restart (121 → 126): +23 per cent at k = 0.1 and +26 per cent at k = 0.5.
+  - Self-shielding (150 → 152): −31 per cent at k = 0.5.
+  - z = 3: 2.63×10⁻⁴ at k = 0.1 and 2.62×10⁻³ at k = 0.5.
+- **Appendix D:**
+  - b_rel = √(Δ²_He/Δ²_δ)/⟨δT_b⟩ (cell means): 2.62–2.84 at k = 1 and 1.69–2.00 at k = 0.1 (snapshots 116–150).
+  - x_HeIII at z = 3.37 (render 614): 0.829 by mass, 0.933 by volume.
+  - Null maps: |r_p| ≤ 0.505 at k = 0.1 for every cut (`igm_cross_null_summary.csv`).
+  - Imprint at z = 4.004 (`igm_cross_summary.csv`, log-k interpolation): (1 − r²) = 0.1465, r_p = −0.828, share 10.0 per cent, which is 68.5 per cent of the uncorrelated power.
+  - Imprint at z = 3.86: 9.1 per cent (line map) against 0.094 per cent (null).
+- **Ionization** (`ion_history_heii`): x̄_HeIII,V = 0.0019 at z = 8.0 and 0.018 at z = 6.0.
+- **Appendix B** (`metallicity/cubes_merge_2026-11-29`, `R_Z.csv`):
+  - He J ratio at z = 5: 4.05 (Z = 10⁻⁵) and 0.062 (Z = 0.04).
+  - H, Z = 10⁻⁵: +0.21 to +0.28 per cent.
+  - H, Z = 0.04: −4.88 per cent at z = 10, −2.07 per cent at z = 8, and below 1 per cent from z ≈ 6.3.
+  - H spread across metallicities: 3.25 per cent at z = 8.9.
+  - He, Z = 10⁻⁵: +6.17 per cent at z = 4.25.
+  - He, Z = 0.04: −1.39 per cent at z = 4.75.
+  - He at z = 5.5: +1.69 and −0.63 per cent.
+- **Restart gas:** 1+δ = 1000 at z = 4.75 corresponds to n_H = 0.036 cm⁻³ (n̄_H = 3.64×10⁻⁵ cm⁻³).
+- **Gas-cell maps:** the 640³ map mean is 0.2–0.7 per cent below the cell mean in all merge logs.
+- **Snapshot 136 J:** the main z = 4 map uses the J of render 500 (z = 4.01; mean 0.0780146 µK). The igm_cells_136 maps and the cross-spectra use render 501 (mean 0.0780261 µK).
+- **MFP medians** (BSD.ipynb convention): H 1.170 (x̄ = 0.1), 60.93 (0.9); He 4.125 (0.1), 13.67 (0.5, z = 4.0), 106.5 (0.9). Ratios 3.53 and 1.75. There is no MFP output at z = 4.75, so the values there are interpolated.
+- **He PS peak** (`ps_peak/PS_bubble_size_HeIII.dat`): R = 7.84 h⁻¹ cMpc (11.6 cMpc) at x̄ = 0.1 and 18.43 h⁻¹ cMpc (27.2 cMpc) at x̄ = 0.9.
+- **MWA limits:** the values plotted in `visual_PS.ipynb` (for example (30.2 mK)² at k = 0.177, z = 6.5) are the east–west polarization of Nunhokee et al. (2025).
+- **Appendix D, native k bins** (`cross_he_rho/cross_cellHe_rho_NNN.npz`, r_0; 136 from `cross_he_igm/cross_igm_dTb_cell_136.npz`, r_1), 1 − r² at x̄_HeIII = 0.61 / 0.70 / 0.78:
+  - k = 0.090: 16.5 / 16.1 / 14.7 per cent ("up to 17").
+  - k = 0.058: 16.0 / 18.0 / 18.9 per cent ("up to 19").
+  - k = 0.043 reaches 22 per cent, but the text does not quote it.
+- **THESAN-1 comparison** (`visual_PS.ipynb` cell 4 pairs: LUMINA renders 177…338 with THESAN-1 105…310; `rebin_ps`):
+  - x_HII, LUMINA/THESAN at THESAN's own plotted k (0.097–0.29) for x̄ = 0.2–0.6: up to 1.75 ("up to 75 per cent").
+  - x_HII at k = 0.1, x̄ = 0.8 / 0.9: 0.87 / 0.72 (the order reverses).
+  - x_HII at k = 0.3–1: 0.90–1.35 ("within ≈ 35 per cent").
+  - x_HII at k = 3: 0.77–0.87.
+  - 21 cm at k = 0.5–1, x̄ ≥ 0.2: 1.06–1.43 ("5–45 per cent").
+  - 21 cm at x̄ = 0.1: 0.90–0.94.
+  - 21 cm at k = 0.1, x̄ = 0.2–0.6: 1.48–3.11 ("1.5–3").
+  - 21 cm at k = 5: 0.53–0.85 ("up to a factor of two").
+  - THESAN-1 mode errors: 1/√3 = 58 per cent and 1/√30 = 18 per cent.
+  - Pixel window at k = 4.5: 0.61 (one axis) and 0.62 (angle-averaged), so "about 0.6" holds.
+- **Bispectra** (`bispec_prod`). The files store the supplementary angle: paper cos θ = −cos(π · theta_over_pi), so the squeezed limit is the file's cos = +1.
+  - Equilateral trough, 21 cm / x_HI at x̄ = 0.2–0.6: 1.96–2.82 at k = 0.2, 1.68–1.95 at k = 0.3 and 1.33–1.47 at k = 0.5 ("1.3–2.8").
+  - Squeezed 21 cm at k = 2: −5.45 at x̄ = 0.2 and −3.17 at x̄ = 0.3.
+  - Non-isosceles trough, by a quadratic vertex through the three lowest samples:
+    - 21 cm (0.6/1.2): −0.32 to −0.43, every epoch between −0.5 and −0.31.
+    - x_HI: the lowest sample is always −0.31 and the vertex is −0.20 to −0.31, so it lies between −0.31 and 0.
+    - 3.46 cm (0.3/0.6): −0.38 to −0.43.
+    - x_HeII: −0.20 to −0.49. Early epochs lie between −0.31 and 0, later ones between −0.5 and −0.31.
+  - The sentences at manuscript l.974 and l.1060 hold only for the brightness fields.
+- **S_α^He with the He II wing coefficient** (4 × 0.803):
+  - Worst case is T = 3×10³ K and the densest non-star-forming gas. That gas is (1+δ) ≲ 3×10³ at z = 5 and ≲ 1×10⁴ at z = 3, for n_H ≲ 0.13 cm⁻³, the Springel & Hernquist threshold. `CritPhysDensity = 0` in the snapshot `Parameters` means the model computes the threshold itself.
+  - Result: S ≥ 0.95 (0.951 at z = 3).
+  - The auditor's 1536-cell samples have T_min of 3400–4000 K and S ≥ 0.996. The fourfold coefficient changes the sums by ≤ 1.3×10⁻⁵.
+- **Appendix B "emission peak (z ≈ 8.9)":** this is the highest of the three gas-cell points: 17.44, 19.15 and 16.63 mK at z = 10.0, 8.9 and 8.0. The true peak lies between z = 10 and 8.
+- **Manuscript l.1635, Z ≤ 10⁻³ stars at z = 5:** the 19 per cent and the 57 per cent are confirmed.
+  - **Per-Z He-band lifetime yields** (`make_Z_snapshots.bpass_band_yields`, printed in `logs/Zxray_29233709_0.out`, photons per baryon, Z = 10⁻⁵ … 0.04): 919.5, 646.6, 338.6, 262.5, 216.1, 167.7, 119.8, 96.85, 58.53, 41.53, 28.88, 18.58, 14.85.
+  - **Mixture check:** the snapshot 116 weights (`Z_snapshots.csv`) times these yields give 186.92, which equals the file's NHe_L2.
+  - **Result:** Z ≤ 10⁻³ is 0.188 of the young mass and 0.566 of the photons.

@@ -1,0 +1,40 @@
+Final scientific review for Changhyun
+1 December 2026
+
+I would keep the hydrogen and helium results together and submit after the short checks below. The strongest reason to publish the helium analysis is what the gas cells reveal that the renders miss. At z = 4, evaluating the line on the 640³ gas grid gives 14% of the gas-cell mean and just 1.9% of its power at k = 0.1 h cMpc⁻¹. The current helium fields include a stellar escape fraction of 0.18 and direction-averaged absorption by H I and He I for the stellar and AGN continua. Density explains most of the gas-cell power. At the same scale, adding the He III fraction to a linear fit with density explains a further 10% of the total. The combination makes a more interesting paper than a prediction of the mean amplitude alone.
+
+The hydrogen results are strongest during reionization. The small-scale power peaks before the large-scale power, and the simulations have enough volume to compare ionization scales as regions merge. The 50 cMpc runs also show why the interpretation must change at earlier times. At z = 11.93, calculating the line from averaged inputs gives +5.6 mK in the X-ray run, while calculating it in the gas cells gives −8.7 mK. The source-free control runs establish a separate sensitivity to the numerical treatment of cold gas. I would keep the cosmic-dawn comparison as a test of the calculation and stand by the decision to omit the global history.
+
+Before submission
+
+1. Review Figure 6 with its caption and the corresponding text in Sections 3 and 4. The patch replaces panels (a,b). It keeps the published upper limits and removes curves that combined different experiments’ definitions of uncertainty. Panel (c) already used the forecast bandpower uncertainty and can stay. The replacement is complete, and the plotting script reproduces the PNG. Accepting the figure and its text together closes this issue.
+
+2. Confirm which helium maps will accompany the paper. The archived production maps predate the change to the local He II resonance optical depth. Appendix A now describes the prescription used for those maps, with a sensitivity test on native cells. At the midpoint, the main statistics and Appendix C also use adjacent continuum outputs. Appendix C uses the matched output for all its density cuts. If these are the products being submitted, the proposed wording covers both differences. If the maps are replaced, match the new product headers and recheck the affected claims. The available outputs and the sample test give little reason to repeat the full 25-snapshot calculation for the resonance correction alone.
+
+3. Confirm the Figure 12 median values at ionized fractions of 0.1, 0.5 and 0.9. The completed production log checks 18 hydrogen and 55 helium files against the volume mask. I could replay the plotting convention on two comparison histograms, including the early hydrogen file, but could not open the six production histograms from this account. Their raw bin-centre medians and the plotted medians differ slightly at early times. The command in checks/EVIDENCE.txt reads the six small histogram datasets and prints the plotted median ratios. If those differ at the quoted precision, update the ratios and rounded radii in the text and conclusions. The ionization maps and ray tracing are already complete.
+
+Worth doing with the submission
+
+Keep the binned spectra, projected-correlation tables and exact figure exports with the version of the paper that uses them. Three existing Overleaf images differ from the analysis directory’s manuscript mirror. The new Figure 6 has a reproducible export, and the underlying helium power and density correlations can be traced to their tables. For Figures 7 and C1, identifying the accepted PNG hashes alongside the plotting notebook would save the next reader some guesswork. This can be done with the existing files.
+
+Work I would defer
+
+A calibrated cosmic-dawn absorption history needs a cold-gas calculation with controlled hydrodynamics and X-ray energy deposition. A quantitative helium detection forecast needs an instrument and foreground model. A claim about absolute helium brightness that includes recombination radiation would need additional radiation modeling. The revised paper makes narrower, measurable claims on all three points. At z = 4, even full spin-temperature saturation in gas above 100 times the mean density would increase the entire box mean by at most 22% if the rest of the gas and its ionization state stayed fixed. The diffuse component has a different sensitivity. I would pursue these questions separately.
+
+Changes in the proposed patch
+
+• Abstract, introduction and conclusions. Give the scale, epoch and denominator of the midpoint result, foreground the native-cell resolution test, and retain the hydrogen power peaks. Qualify the comparisons with earlier helium simulations by their spin-temperature and source assumptions.
+• Methods and Appendices A–B. Distinguish real-space brightness, collisional and radiative coupling, the high-temperature limit, and finite hydrogen optical depth. Specify the radiation prescriptions that produced the maps. The 100 Myr stellar window captures 98.8–99.9% of the helium-band photons for the adopted young-star mixtures and 92.7% at the most metal-rich BPASS grid point. Describe what the stellar-metallicity variation holds fixed and where it uses gas cells or renders.
+• Hydrogen results and discussion. Correct the distinction between measured limits and modeled thermal noise. Give the matched X-ray/no-X-ray and pressure-floor evidence, and limit the interpretation of the power minima and subvolume scatter to what those tests measure.
+• Helium results and Appendix C. Separate emissivity averaging from mass resolution. Give the continuum contributions for the full box and for diffuse gas, and quantify the remaining room for extra dense-gas coupling. Distinguish the fraction of total power explained by ionization, the fraction of residual power, and the signed cross-power from each density cut. Compare the nonlinear density control at the epochs where it exists.
+• One-point and bubble statistics. Correct the redshift interval for the hydrogen bimodality result and the change in the helium moments at self-shielding. Specify the selected bispectrum zero crossing, MFP weighting and ray-length cap. Preserve the different physical meanings of those size estimates.
+
+Review and application
+
+manuscript.patch contains two files, oja_template.tex and figs/ps_hydro.png. proposed.pdf is the compiled revision. The base is Overleaf commit 9c59ff40ea7870ee4210c52341298b4a8d55ad25. From that checkout, set PATCH to the path of manuscript.patch and run
+
+    git apply --stat "$PATCH"
+    git apply --check "$PATCH"
+    git apply "$PATCH"
+
+For a partial revision, apply the patch on a review branch and select individual text hunks in VS Code Source Control. The numerical evidence and commands are in checks/EVIDENCE.txt. Once the authors settle on the text and figure versions, compare the accepted numbers with the corresponding inputs there. Editorial acceptance and numerical reproduction should be recorded separately.
