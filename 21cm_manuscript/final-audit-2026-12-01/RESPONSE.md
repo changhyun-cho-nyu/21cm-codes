@@ -106,7 +106,7 @@ Done. The local mirrors of `ps_hydro.png`, `ps_helium.png` and `matter_ps.png` n
 After your review I ran a second full audit: six independent read-only reviews, and every quoted number recomputed from the production outputs. Every number in the text now matches the data. The text changes are:
 - **Abstract.** The power-spectrum peak and sign-flip statement is now limited to the H II regions.
 - **Lyα sources.** The paper no longer says that stars dominate the Lyα background. The AGN share of J_α^He grows from 14 per cent at z = 5 to 58 per cent at z = 3.
-- **Bubble growth.** It is no longer called inside-out reionization in the lightcone, bispectrum and MFP text. The order of the power-spectrum peaks is attributed to the growth of the H II regions.
+- **Bubble growth.** The order of the power-spectrum peaks is attributed to the growth of the H II regions, not to inside-out reionization, and the lightcone and MFP text no longer call it inside-out. The bispectrum text keeps "inside-out" where it states that the densest regions are ionized first (the anti-correlation of density and neutral fraction), and the bubble section opens with it.
 - **Survey curves.** The 1σ curves are called each survey's own uncertainty throughout, not a noise floor or threshold.
 - **Bispectrum.**
   - The k = 2 stretched sign change is placed at x̄ = 0.1.
@@ -131,7 +131,7 @@ We went through all 44 changes of the submission patch against the manuscript. M
 ## Adopted
 - **Cold gas (review items 1–3).** Section 2.2 now states the Jeans pressure floor and the 5 K minimum temperature, and how the floor acts on the hydrodynamic fluxes. The "upper limit" sentence is gone. 21 cm features at z ≳ 9 are treated as qualitative. The threshold follows from the gas-cell temperatures: 1 − T_γ/T_K = 0.70, 0.88 and 0.94 at z = 10.0, 8.9 and 8.0, and 640³/cells = 1.146 and 1.033 at z = 10 and 8.9. The X-ray, lightcone, power-spectrum and conclusion statements carry the same qualification ("in the fiducial heating model").
 - **Star-forming gas (item 4).** We reran the decomposition on the production maps (job 31270279). Star-forming pixels give 16–23 per cent of the mean and 21–28 per cent of the variance at z = 6.35–5.83, 45 per cent of the mean at z = 5.5, and 97 per cent of the mean and 99 per cent of the variance at z = 5. These numbers are now in the VID text and the conclusions, stated as upper limits because whole pixels are classed. This reproduces your numbers.
-- **Redshift space (item 6).** The text now says the power spectra are real-space predictions while the limits are measured in redshift space. We give no correction factor.
+- **Redshift space (item 6).** The text now says the power spectra are real-space predictions while the limits are measured in redshift space. For the 3.46 cm signal it gives the linear Kaiser factor, 1 + 2β/3 + β²/5 ≈ 1.4 at k = 0.1 h cMpc⁻¹ with β = f/b_rel and the measured b_rel = 1.7–2.0 (Kaiser 1987), and says it does not apply on small scales. No factor is given for 21 cm, whose fluctuations are set mainly by the ionization field.
 - **Size conventions (items 7, 14, 15, 19).**
   - The top-hat calibration 2.46/k is stated, together with the 28 per cent difference for π/k.
   - The k grids of the sign flip are described, with the z = 5.0 example (2.4 cMpc).
@@ -161,4 +161,13 @@ We went through all 44 changes of the submission patch against the manuscript. M
 - **Style.** Sentences with two facts were split.
 
 ## Not done
-- No universal cut at z = 8.5 (item 1), no redshift-space case (item 6), and no resolution test of the 3.46 cm amplitude (item 5). Item 5 remains the main unquantified uncertainty of the helium results.
+- No universal cut at z = 8.5 (item 1), no redshift-space simulation output (item 6; a linear factor is stated instead), and no resolution test of the 3.46 cm amplitude (item 5). Item 5 remains the main unquantified uncertainty of the helium results.
+
+## Corrections after a coverage check (2 December 2026, afternoon)
+
+The manuscript was checked again against the first final audit, the second internal audit, the second review and the submission audit. Four points we had reported as done were not, or not completely, in the text. They are now fixed.
+- **Sign flip and MFP median (§3.5.2).** The sentence with the corrected ratios had been lost in a later rewrite. It is restored: "These sizes are 0.75 and 0.64 times the MFP median of 4.1 and 5.0 cMpc", followed by the note that the MFP value at z = 4.75 is interpolated. The conclusions' statement that the early sign flip lies below the MFP median is again supported in the body.
+- **Topology wording.** Two sentences in the hydrogen bispectrum text still used "topological inversion". They now say that the 21 cm bispectrum changes sign over a similar range of ionized fractions as the x_HI bispectrum, and that both fields change from negative to positive as reionization completes.
+- **Appendix C.1.** The full-saturation numbers (35 and 22 per cent) had been inserted in the middle of the argument. The paragraph now gives the measured factors (0.76, 0.74, 0.69), then the near-linear scaling with the He II density, then the full-saturation bound. "(1 − T_γ/T_S) → 1" and "no stronger coupling per ion" are removed.
+- **Figure 12 caption.** The error bars are described as computed: the mode-count noise scatter and half the change in radius between smoothing widths of 0.04 and 0.16 dex, added in quadrature. The open circles "likely" reflect the spacing of the ionized regions, as in the text.
+
