@@ -852,7 +852,7 @@ Every number below was recomputed on 2026-12-01 from the production outputs on O
 - **Second review (`REVIEW2_transcribed.md`, `REVIEW2.pdf`) and submission audit (`21cm_manuscript/submission-audit-2026-12-01/`), 2026-12-02:**
   - All 44 patch changes were reviewed one by one and applied in Overleaf, some in modified form; reasons are in `RESPONSE.md`, second part.
   - Main additions to the paper:
-    - the Jeans floor and the 5 K minimum (§2.2), with z ≳ 9 treated as qualitative;
+    - the Jeans floor and the 5 K minimum (§2.4), with z ≳ 9 treated as qualitative;
     - star-forming pixel shares (§10.5);
     - the half-box caveat for the MFP (§10.4);
     - ĉ = 0.2c on both sides of the restart;
@@ -873,6 +873,7 @@ Every number below was recomputed on 2026-12-01 from the production outputs on O
   - **Trims:** §4.3 shortened to three paragraphs (dropped the generic framing, the global-signal mention and "unprecedented"); the two 3.46 cm paragraphs of the introduction merged (He II defined at first use; user kept the "As a result…/Together…" closing sentences); §3.3 opening merged (old second paragraph commented out). User kept the 21 cm physics paragraphs and the §3.4 openings. **Skipped on purpose (user, 2026-12-02):** the simulation-methods trim (intro l.175–180) and the §3.2 VID-opening trims (so the "phase structure" wording at l.608 stays).
   - **Repeat scan** (all sentences outside comments, exact and ≥ 80 % similar): one real repeat left, "This behavior matches the isosceles case." at l.1058 and l.1063 (§3.4.4); l.1063 reworded to "As for the isosceles bispectrum, it reflects the clustering of the gas…" (applied). Other matches are paired captions, caption/text pairs and abstract/conclusion restatements.
   - **Coverage check of every review/audit (2026-12-02, three independent checks, gaps re-verified):** first final audit (REVIEW.txt + patch), AUDIT_round2 (1–35), REVIEW2 (1–24), submission audit (REVIEW.txt + 44 changes). Everything applied or declined with a reason, except four points now fixed: the lost "0.75 and 0.64 times the MFP median of 4.1 and 5.0 cMpc" sentence (§3.5.2; the conclusions rely on it); "topological inversion" at l.919 and l.960; Appendix C.1 order (measured factors → near-linear He II-density scaling → full-saturation bound; "→ 1" and "no stronger coupling per ion" removed); Fig. 12 caption (error bars = noise scatter ⊕ half the 0.04–0.16 dex change; open circles "likely" reflect spacing). RESPONSE.md updated (item 6 Kaiser, inside-out wording, new section on these corrections). Still to do before arXiv: strip comments from the uploaded source (review item 23). Optional, not done: "640³ grid does not resolve" wording, AGN f_esc formula stated twice, hedge on the 21 cm–3.46 cm anti-correlation (l.1183).
+  - **³He⁺–⁴He⁺ Lyα offset (App. A.2.2):** the paper says 13 km/s citing McQuinn & Switzer 2009, whose text says 14 km/s; the reduced-mass isotope shift is 13.45 km/s. Kept at 13 (user, 2026-12-02).
   - **Not adopted:** THESAN-1 vs THESAN-2 gas-cell resolution test for review item 5 (user: skip); the 21 cm × 3.46 cm cross-correlation stays out of the paper (§10.6, user decision).
 
 ### 10.2 Whole-box metallicity rerun (Appendix B)
@@ -941,3 +942,16 @@ r at k = 0.1 h/cMpc (log-k interpolation between the bins at 0.0897 and 0.1129),
 - z = 5: positive at all k; the 21 cm signal is then ≤ 97 % from star-forming pixels (§10.5) and the 3.46 cm signal follows the density.
 - The sign change on small scales moves to larger scales as reionization ends (k ≈ 1.5 → 0.6 → 0.3 from z = 6.3 to 5.5).
 - r does not depend on the He evaluation: the 640³ He map gives the same r at k = 0.1 to within 0.03 at z ≥ 5.5 (0.63 vs 0.71 at z = 5). The cross mixes a gas-cell He map with a render H map; say so in any write-up.
+
+### 10.7 3.46 cm signal under the saturated assumption (2026-12-02, no new job)
+From the whole-box density-bin sums (`dens_He_Ly/dens_He_{116,136,158}.csv`, read-only copies; `dens_cells_He.py` unchanged): δT_b^He = P x_HeII(1+δ)(1 − T_γ/T_S), so the saturated contribution of a bin is P Σ m x_HeII / ρ̄ (ρ̄ = Ω_b ρ_crit, P from `tb_physics.Line('He', z)`). Check: the dense-gas factors come out 0.759 / 0.739 / 0.685, as recorded. T_S = T_K gives the same as saturation to < 0.5 % (He II gas at ≳ 5×10³ K, T_γ ≤ 16 K).
+
+| z | computed ⟨δT_b^He⟩ [µK] | saturated [µK] | ratio | share from 1+δ < 1 (computed → saturated) | share from 1+δ > 100 |
+|---|---|---|---|---|---|
+| 5.00 | 0.0908 | 1.120 | 12.3 | 5 % → 40 % | 38 % → 4 % |
+| 4.00 | 0.0780 | 0.617 | 7.9 | 2.5 % → 34 % | 63 % → 11 % |
+| 3.00 | 0.0442 | 0.0887 | 2.0 | 0 % → 3 % | 92 % → 67 % |
+
+- The factor 40–50 is the IGM only (1/0.021–0.026); the whole-box mean changes by ×12 / ×8 / ×2 at z = 5 / 4 / 3.
+- At z = 5–4 saturation would move most of the signal from dense gas into underdense gas, reversing the paper's "signal follows dense gas" result there; at z = 3 the IGM is mostly He III and the dense gas still dominates.
+- Basu+2026's ~100× (≈10⁻² vs ≈1 µK at z = 3) is for their model; Lumina's z = 3 ratio is 2 because its z = 3 signal sits in dense, nearly saturated gas.
