@@ -1,0 +1,160 @@
+Independent checks on the current tables
+
+Available cross-spectrum epochs: 13 density-only controls: 4
+Cross-spectra: z, xHeIII, 1-rho_corr^2, partial r, incremental R^2 at k=0.1, nearest-bin R^2, signed residual cross-power share <10/<100; null R^2 if available
+116 4.9999 0.0997 0.03193 -0.88462 0.02499 0.02399 0.5833 1.0071 IGM partial -0.9502 IGM incremental 0.43513 null incremental all/IGM (0.00421, 0.00029) null IGM partial -0.3234
+121 4.7530 0.1513 0.04986 -0.90238 0.04060 0.03995 0.5660 0.9997 IGM partial -0.9582 IGM incremental 0.76587 null incremental all/IGM - null IGM partial -
+126 4.4952 0.2078 0.05364 -0.87703 0.04126 0.03964 0.5450 1.0120 IGM partial -0.9589 IGM incremental 0.91182 null incremental all/IGM - null IGM partial -
+131 4.2489 0.3299 0.10130 -0.88156 0.07873 0.07808 0.4956 0.9690 IGM partial -0.9567 IGM incremental 0.81382 null incremental all/IGM - null IGM partial -
+136 4.0042 0.5057 0.14646 -0.82775 0.10035 0.10868 0.4777 0.9377 IGM partial -0.9484 IGM incremental 0.6145 null incremental all/IGM - null IGM partial -
+139 3.8628 0.6133 0.14908 -0.78079 0.09089 0.10429 0.4867 0.9253 IGM partial -0.9442 IGM incremental 0.54597 null incremental all/IGM (0.00094, 0.00032) null IGM partial -0.19
+141 3.7526 0.6958 0.14118 -0.73643 0.07656 0.09236 0.5000 0.9206 IGM partial -0.9438 IGM incremental 0.52352 null incremental all/IGM - null IGM partial -
+144 3.6316 0.7827 0.12465 -0.68632 0.05872 0.07461 0.5148 0.9165 IGM partial -0.9479 IGM incremental 0.53881 null incremental all/IGM - null IGM partial -
+146 3.5008 0.8666 0.09970 -0.62605 0.03908 0.05097 0.5187 0.9144 IGM partial -0.9563 IGM incremental 0.60796 null incremental all/IGM (0.00022, 3e-05) null IGM partial 0.0492
+150 3.3653 0.9332 0.06568 -0.57924 0.02204 0.02895 0.4851 0.8983 IGM partial -0.965 IGM incremental 0.73112 null incremental all/IGM - null IGM partial -
+152 3.2501 0.9676 0.05090 -0.50538 0.01300 0.01758 0.4387 0.8907 IGM partial -0.9664 IGM incremental 0.8455 null incremental all/IGM - null IGM partial -
+155 3.1261 0.9847 0.02956 -0.36819 0.00401 0.00541 0.3675 0.8117 IGM partial -0.9536 IGM incremental 0.90437 null incremental all/IGM - null IGM partial -
+158 2.9981 0.9913 0.02177 -0.22617 0.00111 0.00134 0.3014 0.6702 IGM partial -0.9326 IGM incremental 0.84857 null incremental all/IGM (0.00021, 8e-05) null IGM partial 0.071
+Nearest native k and number of independent modes: 0.08973268343395181 139.0
+He density bins: snap, <Tb> [uK], dense/total, IGM/total, (all - collisions)/all, same within IGM
+116 0.090805 0.383196 0.267585 0.014016 0.046735
+136 0.078026 0.627805 0.118921 0.020214 0.141436
+158 0.044214 0.923943 0.004935 0.003421 0.182931
+Resolution comparison (archived full-volume summary): 25 snapshots
+36 grid/cell mean 0.529 large-scale P ratio 0.285-0.292 large-scale minimum cross-correlation 0.999
+48 grid/cell mean 0.497 large-scale P ratio 0.252-0.256 large-scale minimum cross-correlation 0.999
+116 grid/cell mean 0.2375 large-scale P ratio 0.029-0.037 large-scale minimum cross-correlation 0.95
+136 grid/cell mean 0.144 large-scale P ratio 0.01-0.02 large-scale minimum cross-correlation <0
+158 grid/cell mean 0.0483 large-scale P ratio 0.0015-0.0036 large-scale minimum cross-correlation 0.66
+Metallicity H sources/counts {'cells': 3, 'map640': 31} range[%] [-4.87744824  0.27741371]
+Metallicity He sources/counts {'cells': 23} range[%] [-1.39434681  6.16522651]
+13 young-star metallicity weights, largest departure from unit sum (populated epochs): 7.209999264290445e-10
+Hydrogen stellar field 156: age window [Myr], units 300.0 b'photons s^-1 cm^-2 Hz^-1 sr^-1'
+Effective SFR H shape, window [Myr] (640, 640, 640) 300
+Effective SFR He shape, window [Myr] (640, 640, 640) 100
+Transmission 304 directions 192 sf_mask 1 mean at 5,20 cMpc [0.41427631 0.17376093]
+Transmission 406 directions 192 sf_mask 1 mean at 5,20 cMpc [0.9868651  0.94851781]
+Helium field He 406 redshift, mean intensity 4.999865781127843 1.3908178746126671e-12
+Helium field AGN_He 406 redshift, mean intensity 4.999865781127843 2.294711767422135e-13
+Transmission 501 directions 192 sf_mask 1 mean at 5,20 cMpc [0.99447988 0.97806725]
+Helium field He 501 redshift, mean intensity 4.004168115530775 2.0814391019668662e-12
+Helium field AGN_He 501 redshift, mean intensity 4.004168115530775 1.2967322556780724e-12
+Transmission 705 directions 192 sf_mask 1 mean at 5,20 cMpc [0.9839772  0.93790174]
+Helium field He 705 redshift, mean intensity 2.998129029235336 1.4057641283016512e-12
+Helium field AGN_He 705 redshift, mean intensity 2.998129029235336 1.9609557594174114e-12
+AGN SED energy span [eV] 0.013078458576730645 1997612.0327267954 bolometric and two band fractions (to 500 keV) 2.0363277018004424e+46 0.0678793348505884 0.01692823964689193
+H power-spectrum outputs in the plotting interval: 77
+H k=0.1 minimum: z=8.6724, Delta2=0.18985 mK^2
+H k=0.1 peak: z=6.4169, Delta2=7.69957 mK^2
+  ska_low column 6, crossings in tabulated redshift range: [5.23]
+  lofar_hba column 6, crossings in tabulated redshift range: [5.715 7.509]
+H k=0.5 minimum: z=9.0108, Delta2=6.64135 mK^2
+H k=0.5 peak: z=7.0827, Delta2=16.14860 mK^2
+  ska_low column 6, crossings in tabulated redshift range: [5.671 8.906 9.602]
+He 116 cell z, Delta2 at k=0.1,0.5 [uK^2]: 4.99987 0.00039580962010592836 0.004190546946052307
+He 116 prod z, Delta2 at k=0.1,0.5 [uK^2]: 4.99987 1.238555269883288e-05 0.00011867870794885989
+He 136 cell z, Delta2 at k=0.1,0.5 [uK^2]: 4.00417 0.00031883895594909386 0.004954648863705811
+He 136 prod z, Delta2 at k=0.1,0.5 [uK^2]: 4.00417 6.141135310289516e-06 6.148178706092338e-05
+He 139 cell z, Delta2 at k=0.1,0.5 [uK^2]: 3.86282 0.00029132816740589686 0.004840642267979588
+He 139 prod z, Delta2 at k=0.1,0.5 [uK^2]: 3.86282 5.486625148767625e-06 5.109938989446951e-05
+He 158 cell z, Delta2 at k=0.1,0.5 [uK^2]: 2.99813 0.0002628947165575059 0.002623620823904761
+He 158 prod z, Delta2 at k=0.1,0.5 [uK^2]: 2.99813 8.189368795603829e-07 8.36065215810758e-06
+Bispectrum normalization and sign changes; radii in cMpc, candidates with 0.5 <= cos(theta) <= 1
+xHI 177 reported radius 1.1681 lowest allowed k 2.0 radii at that k [1.1681] next accepted (k, radius) (np.float64(2.956), np.float64(0.86351))
+xHI 203 reported radius 1.6655 lowest allowed k 1.47800004 radii at that k [1.6655] next accepted (k, radius) (np.float64(1.5), np.float64(1.65269))
+xHI 220 reported radius 3.3187 lowest allowed k 0.739000022 radii at that k [3.3187] next accepted (k, radius) (np.float64(1.0), np.float64(2.53215))
+xHI 242 reported radius 5.0455 lowest allowed k 0.5 radii at that k [5.0455] next accepted (k, radius) (np.float64(0.739), np.float64(3.59274))
+xHI 264 reported radius 12.0323 lowest allowed k 0.200000003 radii at that k [12.0323] next accepted (k, radius) None
+xHeII 406 reported radius 3.1086 lowest allowed k 0.75 radii at that k [3.1086] next accepted (k, radius) (np.float64(1.0), np.float64(2.38909))
+xHeII 428 reported radius 3.1518 lowest allowed k 0.75 radii at that k [3.1518] next accepted (k, radius) (np.float64(1.0), np.float64(2.43242))
+xHeII 452 reported radius 8.4493 lowest allowed k 0.280000001 radii at that k [8.4493] next accepted (k, radius) (np.float64(0.2956), np.float64(8.37257))
+xHeII 476 reported radius 14.6379 lowest allowed k 0.159999996 radii at that k [14.6379] next accepted (k, radius) (np.float64(0.18), np.float64(13.42061))
+xnotHeIII_bin 406 reported radius 6.0977 lowest allowed k 0.400000006 radii at that k [6.0977] next accepted (k, radius) (np.float64(0.5912), np.float64(4.3439))
+xnotHeIII_bin 428 reported radius 6.3451 lowest allowed k 0.400000006 radii at that k [6.3451] next accepted (k, radius) (np.float64(0.5912), np.float64(4.38555))
+xnotHeIII_bin 452 reported radius 9.143 lowest allowed k 0.25999999 radii at that k [9.143] next accepted (k, radius) (np.float64(0.28), np.float64(8.64657))
+xnotHeIII_bin 476 reported radius 14.5355 lowest allowed k 0.159999996 radii at that k [14.5355] next accepted (k, radius) (np.float64(0.18), np.float64(13.3351))
+LUMINA_hydrogen_Vol mfp_177.hdf5 rays 4635431424 native median/p84 mid-bins [cMpc] [1.12304688 3.07617188] plotted p16/50/84 [cMpc] [0.78125    1.17040714 3.06488477] subcell fraction 0.4043246469565289
+LUMINA_helium_Vol mfp_450.hdf5 rays 8191166016 native median/p84 mid-bins [cMpc] [ 5.90820312 16.74804688] plotted p16/50/84 [cMpc] [ 1.26780864  5.91345749 16.79042484] subcell fraction 0.10956312022573954
+VID H 406 mean, skewness, excess kurtosis, BC 0.19187403 64.21268 9174.712 0.44937867
+VID He 136 mean, skewness, excess kurtosis, BC 0.07762514 14.704809 335.40112 0.6419347
+H VID bimodality coefficient: plotted range 0.15891603 0.4688213 all archived maximum 0.5822503
+He VID change near self-shielding 116 4.999865781127843 11.857379 243.57126
+He VID change near self-shielding 150 3.365331857090249 16.547585 409.6018
+He VID change near self-shielding 152 3.2501397657856526 15.570482 348.21606
+He VID change near self-shielding 158 2.998129029235336 16.478365 388.2346
+He brightness bispectrum iso_{}_k0.1 populated bins, minimum 80 0.286393108
+He brightness bispectrum iso_{}_k0.2 populated bins, minimum 90 1.53219323
+He brightness bispectrum iso_{}_k0.4 populated bins, minimum 100 3.26867667
+He brightness bispectrum iso_{}_k1.2 populated bins, minimum 100 10.0395675
+He brightness bispectrum gen_{}_k0.3_0.6 populated bins, minimum 110 6.09243398
+Figure mirror figs/BSD.png identical 587c6e7a76a7bed1acefb0e49bc428f6f52e963d6227e5e9238f32e3cc367b97
+Figure mirror figs/He_bubble_igm.png identical a0eb2698cd834cba8969782a735e2ac61a51cfaacb6630c4e97b182850cde4af
+Figure mirror figs/He_maps_z386.png identical 470e6c307be65a83a6a049694431be16d06c080863bc0e4dbb799496318b405b
+Figure mirror figs/PS_H_z.png identical b54fd5edb4a46055e3e5ff39aad8ded6821cb9e6d139d14fde2c8f80c5b54b6b
+Figure mirror figs/bispec_H_iso.png identical c9e82638dbc5c59d4e0e49ab34ad1c43fbbc5f6b071c917bc7ddfa41b9282ced
+Figure mirror figs/bispec_He_iso.png identical 6db4450a0a96445ff30c5fbc617642c57b95d29a7da7beb5c9249db957015127
+Figure mirror figs/f_helium.png identical 5142d7f481f672d63e6779e607b00efec01bcf47535b1ff8278311c3391407d8
+Figure mirror figs/f_hydro.png identical 2a707533377b11486bc3f9e753a8832cbe8eba3b9a2379c853339d66e86e32ca
+Figure mirror figs/flowchart.pdf identical 377ea913300879c79cef94787f7e8ac29ff9026af07b9dfa2a27a9162389c644
+Figure mirror figs/lightcone.png identical 1384d71455f3761eb21bed2ccc372d8da349963539f367052eee33c2d88d5bea
+Figure mirror figs/matter_ps.png identical 88fa94406f9b3e305b0357b3b78653d6ab1a1be690467125320c9ef3d137d84e
+Figure mirror figs/metallicity.png identical 6c188dedeec93d88089887c8f65bdab07568167ae8415c72cbe300013950a6c0
+Figure mirror figs/non_iso_H.png identical fad736c3e760f20440e28f0a908c2876951dcd8b954405f65f16d101aea1cb44
+Figure mirror figs/non_iso_He.png identical bf574210936ea61e480a5316c94d79b95521fd42f0b8da511deb1ba8ab3cd326
+Figure mirror figs/ps_helium.png identical c8e41979472b2cd71b87874474c743cfd914cb73abda39d30e72971c6f44e973
+Figure mirror figs/ps_helium_z.png identical cf089ebe77bfa2c852ddbad5d4be4e92f6867145f9e8e232f4e2d5b526b09f95
+Figure mirror figs/ps_hydro.png identical aabf372d4fd8aad9ca8589e34846ca88c890ca31e903fce96d50434decc42a6d
+Figure mirror figs/subbox_VID.png identical 0d06cb23b5df3041b1bef5edc1b189dbfc911190bcca81584e11f1bb31fb2772
+Figure mirror figs/sum_stat.png identical 682f38a8ebcbd6d5dab16a1bec612bf1535b7c92c068377224e7253454ac0a4b
+Figure mirror figs/sum_stat_He.png identical d319dcf6f9e8137ee38d4d716c4f52c71e28dc5e0465f40bf4562dde975fdad0
+Figure mirror figs/tmap_helium.png identical 3d3788b1ddd8e2ab8f1e0f0272fb388c81a6caf2c845ab687226d8a344237112
+Figure mirror figs/tmap_hydro.png identical 6c8bf6d173844090a48288c07f1fb5c05c68fb52a881cbcd993e629be145f559
+Figure mirror figs/vid.png identical 8c260481772ac9210af36937032250679cbded06c94b99928b7cc6301e8c8823
+Figure mirror figs/vid_He.png identical bfdc5b05e7d21741c105a57a76ffe04f53dcf654fcce165afe7a5d9feb54c891
+
+Cell and hydrodynamic control samples
+
+50 cMpc withXrays 11.931 128-grid/native [mK] 5.56346 -8.66493
+50 cMpc withoutXrays 11.931 128-grid/native [mK] -1.52081 -29.70973
+source-free fid 29.975 median 0.5-1 / adiabatic [K] 5 18.9911 mass-weighted mean [K] 41.1338
+source-free fid_exact 29.975 median 0.5-1 / adiabatic [K] 5 18.9991 mass-weighted mean [K] 40.3885
+source-free nofloor 29.975 median 0.5-1 / adiabatic [K] 23.4069 18.9188 mass-weighted mean [K] 34.4346
+source-free noclamp 29.975 median 0.5-1 / adiabatic [K] 4.74326 18.9911 mass-weighted mean [K] 40.0137
+source-free entropy 29.975 median 0.5-1 / adiabatic [K] 10.3949 18.9991 mass-weighted mean [K] 40.3152
+source-free clean 29.975 median 0.5-1 / adiabatic [K] 21.2433 18.9139 mass-weighted mean [K] 29.305
+source-free fid_hr 29.975 median 0.5-1 / adiabatic [K] 15.3624 18.5781 mass-weighted mean [K] 26.6206
+source-free clean_hr 29.975 median 0.5-1 / adiabatic [K] 20.6069 18.5743 mass-weighted mean [K] 24.6397
+H render 17, z=23.4742, N=2048, cells with |Tb|>1e-6 mK=2048, max |delta|=0.000403 mK, max fractional error above cut=2.99e-05, rms error / rms signal=2.77e-05
+H render 114, z=11.9310, N=2048, cells with |Tb|>1e-6 mK=2048, max |delta|=0.0011 mK, max fractional error above cut=1.61e-05, rms error / rms signal=1.5e-05
+H render 156, z=10.0140, N=2048, cells with |Tb|>1e-6 mK=2048, max |delta|=0.00147 mK, max fractional error above cut=1.51e-05, rms error / rms signal=1.48e-05
+H render 300, z=6.3464, N=2048, cells with |Tb|>1e-6 mK=2048, max |delta|=0.000716 mK, max fractional error above cut=1.48e-05, rms error / rms signal=1.48e-05
+He 116 IGM: ion-weighted brightness factor=0.02597; extra box mean if only this component were saturated=10.03702 of fiducial
+He 116 dense: ion-weighted brightness factor=0.75923; extra box mean if only this component were saturated=0.12152 of fiducial
+He 116, render 406, z=4.9999, 1536 sampled native cells, 1536 emitting above cut, density range=0.14..1.3e+03, Tmin=3430.53 K, min local S=0.997124, max |relative change|=3.625e-05, volume-sum change=-6.614e-07, absolute-change sum / brightness sum=1.251e-06, volume-sum change with local tau and fourfold wing coefficient=-1.113e-05
+He 136 IGM: ion-weighted brightness factor=0.02074; extra box mean if only this component were saturated=5.61475 of fiducial
+He 136 dense: ion-weighted brightness factor=0.73874; extra box mean if only this component were saturated=0.22203 of fiducial
+He 136, render 501, z=4.0042, 1536 sampled native cells, 1534 emitting above cut, density range=0.16..3.6e+03, Tmin=3858.94 K, min local S=0.996233, max |relative change|=8.311e-05, volume-sum change=-1.58e-06, absolute-change sum / brightness sum=1.751e-06, volume-sum change with local tau and fourfold wing coefficient=-1.255e-05
+He 158 IGM: ion-weighted brightness factor=0.02084; extra box mean if only this component were saturated=0.23182 of fiducial
+He 158 dense: ion-weighted brightness factor=0.68520; extra box mean if only this component were saturated=0.42448 of fiducial
+He 158, render 705, z=2.9981, 1536 sampled native cells, 1522 emitting above cut, density range=0.11..8.4e+03, Tmin=4024.23 K, min local S=0.996466, max |relative change|=1.889e-05, volume-sum change=-8.289e-07, absolute-change sum / brightness sum=8.301e-07, volume-sum change with local tau and fourfold wing coefficient=-3.916e-06
+
+BPASS and effective SFR
+
+BPASS H: window 300 Myr, fraction of lifetime photons by metallicity 0.94133..0.99809, by young-star mixture 0.94133..0.99363; render 304, 512 voxels, 66 emitting, rms deviation / rms archived SFR=0.00041872, sum ratio=1.0003954
+BPASS He: window 100 Myr, fraction of lifetime photons by metallicity 0.92688..0.99944, by young-star mixture 0.98812..0.99944; render 304, 512 voxels, 62 emitting, rms deviation / rms archived SFR=0.00074188, sum ratio=1.0007360
+
+Appendix B table and its components
+
+Matched 57 epochs and 741 variant values.
+H z=10.0140  Z=1e-5 +0.2774%  Z=0.04 -4.8774%
+H z=8.8967  Z=1e-5 +0.2282%  Z=0.04 -3.0193%
+H z=7.9952  Z=1e-5 +0.2088%  Z=0.04 -2.0669%
+He z=5.5011  Z=1e-5 +1.6918%  Z=0.04 -0.6282%
+He z=4.9999  Z=1e-5 +3.7884%  Z=0.04 -1.1702%
+He z=4.7530  Z=1e-5 +5.0169%  Z=0.04 -1.3943%
+He z=4.4952  Z=1e-5 +5.6621%  Z=0.04 -1.3805%
+He z=4.2489  Z=1e-5 +6.1652%  Z=0.04 -1.3187%
+H min -4.8774% at z=10.0140 (dTb_12)
+H max +0.2774% at z=10.0140 (dTb_00)
+He min -1.3943% at z=4.7530 (dTb_12)
+He max +6.1652% at z=4.2489 (dTb_00)

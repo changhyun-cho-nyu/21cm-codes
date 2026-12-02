@@ -849,6 +849,19 @@ Every number below was recomputed on 2026-12-01 from the production outputs on O
 - **Introduction (evening of 2026-12-01):** the aims paragraph now includes the auditor's points. It adds the simplified radiation treatment below z = 4.75, Basu et al. on the spin-temperature coupling, and the gas-cell versus 640³ comparison. RESPONSE.md is updated to match.
 - **Diff PDF:** `diff_proposed_vs_ours.pdf` was rebuilt at 19:12 from the current tex (39 pages).
 - **Next:** the paper goes to the collaborators on 2026-12-01.
+- **Second review (`REVIEW2_transcribed.md`, `REVIEW2.pdf`) and submission audit (`21cm_manuscript/submission-audit-2026-12-01/`), 2026-12-02:**
+  - All 44 patch changes were reviewed one by one and applied in Overleaf, some in modified form; reasons are in `RESPONSE.md`, second part.
+  - Main additions to the paper:
+    - the Jeans floor and the 5 K minimum (§2.2), with z ≳ 9 treated as qualitative;
+    - star-forming pixel shares (§10.5);
+    - the half-box caveat for the MFP (§10.4);
+    - ĉ = 0.2c on both sides of the restart;
+    - the metallicity method as whole-box fiducial plus the 64-cube change;
+    - survey "reference values" in Figure 6, which reverses the "1σ" wording (MWA Table 4 gives no confidence level, LOFAR Table 3 no error column);
+    - the AI statement.
+  - Figure 6 is the auditor's PNG (all 52 limits, legend "Survey reference"). `visual_PS.ipynb` cell 4 still has `set_ylim(1e3, 5e5)` and "1σ noise floor".
+  - Synced tex 01:55 compiles to 36 pages, with no undefined references and no overfull boxes. `abstract_arxiv.txt` is updated (1840 characters).
+  - Three pasting slips remained at the 01:55 sync: the duplicate "It also depends…" sentence at l.655, the old and new sentences both kept at l.1328, and `% Write your keywords here` at l.124.
 
 ### 10.2 Whole-box metallicity rerun (Appendix B)
 - **Why:** the figure currently uses `metallicity/cubes_merge_2026-11-29`, which adds the 64-cube change to the whole-box fiducial. The user asked for every gas cell.
@@ -865,3 +878,34 @@ Every number below was recomputed on 2026-12-01 from the production outputs on O
 ### 10.3 Open
 - **z = 4 continuum note:** the main z = 4 He map uses the J of render 500 (z = 4.01), while Appendix C uses render 501. The means differ by 0.015 per cent. RESPONSE.md states this. Whether the paper mentions it is undecided (the user's call).
 - **Optional text points:** NenuFAR and PUMA are not spelled out; HMXBs are defined twice (l.1558, l.1664); Kittiwisit2016 and Bagla2009 are cited as arXiv preprints.
+
+### 10.4 Rays longer than half the box (review item 8, 2026-12-01)
+Measured with `scratchpad/mfp_cap.py`, read-only, using the BSD.ipynb convention. The table gives the fraction of MFP rays longer than 250 (and 500) cMpc, and the statistics when every ray is capped at 250 cMpc.
+
+| Case | Rays > 250 cMpc | Rays > 500 cMpc | Median | p84 | Mean | Mean, capped at 250 |
+|---|---|---|---|---|---|---|
+| H, x̄ = 0.9 (z = 5.83) | 7.2 % | 0.6 % | 60.9 | 172 | 91.6 | 84.5 |
+| He, x̄ = 0.9 (z = 3.44) | 20.8 % | 4.5 % | 106.5 | 292 | 157 | 123 |
+| He, z = 3.49 | 13 % | | | 224 | | |
+
+- **Medians:** unaffected, because fewer than half of the rays exceed 250 cMpc. The ratios 3.5 and 1.7 stand.
+- **Above about 250 cMpc:** the He p84 of 292 cMpc and the means are formal there.
+- **Below the cap:** H at z ≥ 6.1 and He at z ≥ 3.6 have essentially no rays (≤ 4 per cent) beyond 250 cMpc.
+
+### 10.5 Star-forming pixels in the late 21 cm maps (review item 4, 2026-12-02)
+`decompose_Tb.py --line H` on the production maps (`Tb_maps_prod/H_real_wf`), job 31270279, COMPLETED 0:0 in 3.5 h. A pixel counts as star-forming if it holds any gas with SFR > 0. The whole pixel is classed, so the shares are upper bounds on the star-forming gas itself.
+
+| Render | z | ⟨δT_b⟩ [mK] | Volume of SF pixels | Share of mean | Share of variance |
+|---|---|---|---|---|---|
+| 220 | 7.63 | 14.94 | 0.103 | 0.119 | 0.253 |
+| 242 | 7.21 | 12.36 | 0.114 | 0.128 | 0.238 |
+| 264 | 6.87 | 9.92 | 0.123 | 0.135 | 0.224 |
+| 283 | 6.59 | 7.70 | 0.129 | 0.144 | 0.216 |
+| 300 | 6.35 | 5.70 | 0.134 | 0.156 | 0.214 |
+| 318 | 6.10 | 3.70 | 0.137 | 0.177 | 0.225 |
+| 338 | 5.83 | 1.91 | 0.139 | 0.227 | 0.278 |
+| 364 | 5.50 | 0.577 | 0.136 | 0.449 | 0.559 |
+| 406 | 5.00 | 0.192 | 0.121 | 0.970 | 0.990 |
+
+- Reproduces the second review's numbers exactly (16–23 % of the mean and 21–28 % of the variance at z = 6.4–5.8; 45 % at z = 5.5).
+- At z = 5 the star-forming pixels carry 97 % of the mean and 99 % of the variance, so the z = 5 skewness and kurtosis (64, 9.2×10³) describe those pixels.

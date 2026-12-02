@@ -123,3 +123,42 @@ After your review I ran a second full audit: six independent read-only reviews, 
   - The interpolated MFP value at z = 4.75 is labelled.
   - The H II median is quoted as 1.17 cMpc, so that 4.1/1.17 gives the quoted ratio 3.5.
 - **Style.** Undefined acronyms, prose colons and several wording points.
+
+# Response to the second review and the submission audit (2 December 2026)
+
+We went through all 44 changes of the submission patch against the manuscript. Most of them overlapped with fixes we had already made for the second review. Each change was checked against the code or the outputs before adoption. The paper compiles to 36 pages with no undefined references.
+
+## Adopted
+- **Cold gas (review items 1–3).** Section 2.2 now states the Jeans pressure floor and the 5 K minimum temperature, and how the floor acts on the hydrodynamic fluxes. The "upper limit" sentence is gone. 21 cm features at z ≳ 9 are treated as qualitative. The threshold follows from the gas-cell temperatures: 1 − T_γ/T_K = 0.70, 0.88 and 0.94 at z = 10.0, 8.9 and 8.0, and 640³/cells = 1.146 and 1.033 at z = 10 and 8.9. The X-ray, lightcone, power-spectrum and conclusion statements carry the same qualification ("in the fiducial heating model").
+- **Star-forming gas (item 4).** We reran the decomposition on the production maps (job 31270279). Star-forming pixels give 16–23 per cent of the mean and 21–28 per cent of the variance at z = 6.35–5.83, 45 per cent of the mean at z = 5.5, and 97 per cent of the mean and 99 per cent of the variance at z = 5. These numbers are now in the VID text and the conclusions, stated as upper limits because whole pixels are classed. This reproduces your numbers.
+- **Redshift space (item 6).** The text now says the power spectra are real-space predictions while the limits are measured in redshift space. We give no correction factor.
+- **Size conventions (items 7, 14, 15, 19).**
+  - The top-hat calibration 2.46/k is stated, together with the 28 per cent difference for π/k.
+  - The k grids of the sign flip are described, with the z = 5.0 example (2.4 cMpc).
+  - The binary value is corrected to 6.3 cMpc.
+  - The early H II median is now stated as 1.5 cells, so the early ratio is limited by resolution.
+  - The error bars are described in the caption.
+- **MFP cap and periodic box (item 8).** Percentiles that reach the cap are lower limits. At z = 3.44, 21 per cent of the He rays are longer than half the box (250 cMpc), so the upper tail there is only indicative. Our own check confirms that the medians are unaffected.
+- **Reduced speed of light (item 9).** ĉ = 0.2c on both sides of the restart (RSLAFactor in both runs).
+- **f_esc and the imprint (item 10).** The 10 per cent share is stated as depending on the He II Lyman-band model. The effect of f_esc on it is not measured.
+- **Metallicity (item 11).** The method now describes the whole-box fiducial plus the change measured in 64 subvolumes, and the hydrogen claim is narrowed to the mean signal. The whole-box rerun is running. Appendix B, the fiducial wording in Section 2.2 and the conclusion will be updated when it finishes.
+- **Items 12, 13, 16, 17, 20–23.**
+  - He fractions: the renders are named for the ionization-field statistics only.
+  - The 1280³ grid is named for the power-spectrum size estimate only.
+  - The restart step is now "+3 per cent after a 4 per cent decline".
+  - The restart density is now n_H ≳ 0.03 cm⁻³.
+  - The THESAN-1 description (1024³, saturated T_S, interpolation, binning) is added.
+  - The lightcone geometry and the end of reionization are corrected.
+  - The duplicate sentence and `\usepackage{lipsum}` are removed.
+- **Survey curves (Figure 6).** They are now "survey reference values", with the definition for each survey. The MWA table gives no confidence level for its noise terms, and LOFAR's table has no error column, so "1σ" was not justified for either. This reverses our earlier wording. We use your replacement figure, which shows all 52 limits.
+- **AI statement (item 24).** Added in our own wording.
+
+## Changed from the patch
+- **S_α^He.** We keep "in all gas that is not star-forming". Our worst-case bound covers all non-star-forming gas (densest gas below the star-formation threshold at T = 3×10³ K gives S ≥ 0.951 at z = 3), so the restriction to sampled cells is not needed.
+- **Angular correlation.** We keep a bound where it holds: at z ≤ 5 the change is ≤ 3 per cent on a continuum that gives ≤ 2 per cent of the signal. At z ≈ 6.3 we say the correction is not propagated.
+- **Abstract.** We keep "as expected from rare quasars" and the conclusions' wording of the imprint statistic.
+- **Box size.** We add that the lowest k of the compared limits (0.076 h cMpc⁻¹) is four times the fundamental mode.
+- **Style.** Sentences with two facts were split.
+
+## Not done
+- No universal cut at z = 8.5 (item 1), no redshift-space case (item 6), and no resolution test of the 3.46 cm amplitude (item 5). Item 5 remains the main unquantified uncertainty of the helium results.
