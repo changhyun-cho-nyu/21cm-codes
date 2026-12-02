@@ -838,3 +838,30 @@ Every number below was recomputed on 2026-12-01 from the production outputs on O
   - **Per-Z He-band lifetime yields** (`make_Z_snapshots.bpass_band_yields`, printed in `logs/Zxray_29233709_0.out`, photons per baryon, Z = 10⁻⁵ … 0.04): 919.5, 646.6, 338.6, 262.5, 216.1, 167.7, 119.8, 96.85, 58.53, 41.53, 28.88, 18.58, 14.85.
   - **Mixture check:** the snapshot 116 weights (`Z_snapshots.csv`) times these yields give 186.92, which equals the file's NHe_L2.
   - **Result:** Z ≤ 10⁻³ is 0.188 of the young mass and 0.566 of the photons.
+
+## 10. Status 2026-12-01
+
+### 10.1 Manuscript
+- **Final audit** (`21cm_manuscript/final-audit-2026-12-01/`) and a **second full audit**: all points handled. They were adopted, or answered in `RESPONSE.md` with a reason. All 35 fixes of `AUDIT_round2_2026-12-01.md` are applied (commit 1d0c597).
+- **Abstract:** rewritten as a narrative of 1843 characters. The arXiv version is in `abstract_arxiv.txt`.
+- **Compiled appendix letters:** the helium density/imprint appendix (`app:he_density`) compiles as Appendix C, because the no-X appendix is commented out.
+- **Figures:** the local `figs/` mirror now matches Overleaf.
+- **Introduction (evening of 2026-12-01):** the aims paragraph now includes the auditor's points. It adds the simplified radiation treatment below z = 4.75, Basu et al. on the spin-temperature coupling, and the gas-cell versus 640³ comparison. RESPONSE.md is updated to match.
+- **Diff PDF:** `diff_proposed_vs_ours.pdf` was rebuilt at 19:12 from the current tex (39 pages).
+- **Next:** the paper goes to the collaborators on 2026-12-01.
+
+### 10.2 Whole-box metallicity rerun (Appendix B)
+- **Why:** the figure currently uses `metallicity/cubes_merge_2026-11-29`, which adds the 64-cube change to the whole-box fiducial. The user asked for every gas cell.
+- **Code:** `metallicity_global.py box` / `box-merge` via `run_metal_box.sh`, commit eb1bab2 on ORCD. All scan files exist: `cell_test_NNN` for the 23 He snapshots (48–158 without 136) and `cell_test_H_48/57/66`.
+- **Cost** (timing runs of 2026-11-25): He 5.43 µs per cell, 321 task-hours per snapshot. H with the fast solver 23.4 µs per cell, 1404 task-hours per snapshot. About 11,600 task-hours in total.
+- **Jobs:**
+  - `31245290`: H, SPLIT = 4, snapshots 48 57 66, 384 tasks, about 11 h each.
+  - `31245584`: He, SPLIT = 1, snapshots 48 57 66, 96 tasks, about 10 h each.
+  - Both are on `ou_mki` only (user: no preemptable partitions).
+- **Memory:** lowered to 12 GB with `scontrol update … MinMemoryNode=12000`. Measured MaxRSS is 5.07 GB, and ou_mki nodes were memory-bound. Running tasks doubled from 26 to 52 and later reached 81.
+- **Still to submit**, as the 500-task account limit allows: He snapshots 74 80 86 92 97 102 106 111 116 121 126 131 139 141 144 146 150 152 155 158 (32 tasks each). Then run `run_metal_table.sh`, which merges and builds the table, and remake `plot_metallicity_z10.py`. Then remove the cube description from Appendix B, and update RESPONSE.md and the paper.
+- **Expected change:** the cube change carries about 2 per cent statistical error, so the curves should move by well under 1 per cent of the signal.
+
+### 10.3 Open
+- **z = 4 continuum note:** the main z = 4 He map uses the J of render 500 (z = 4.01), while Appendix C uses render 501. The means differ by 0.015 per cent. RESPONSE.md states this. Whether the paper mentions it is undecided (the user's call).
+- **Optional text points:** NenuFAR and PUMA are not spelled out; HMXBs are defined twice (l.1558, l.1664); Kittiwisit2016 and Bagla2009 are cited as arXiv preprints.

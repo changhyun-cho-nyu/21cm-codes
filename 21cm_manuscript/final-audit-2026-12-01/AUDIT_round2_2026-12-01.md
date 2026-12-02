@@ -1,5 +1,14 @@
 # Second full audit, 1 December 2026
 
+**Status (1 December, evening).** All items were applied in commit 1d0c597, with these exceptions, which are the user's choices:
+- **Item 26:** only the eight running-prose colons were changed. Colons that introduce enumerations (l.1176, 1390, 1424), equations and lists, and those in captions and the section title, were kept.
+- **Item 32.13:** the isotope shift is now 13 km/s.
+- **Line 1160:** option A, the H II median quoted as 1.17 cMpc.
+- **Added in the final check:** MFP defined at first use (l.1013).
+- **Introduction:** three sentences added after the check, covering the simplified radiation treatment, Basu et al. and the grid comparison.
+
+Every number flagged in Part 4 was recomputed on ORCD (JALPHA_NOTES §9). The paper compiles to 36 pages with no undefined references.
+
 Six independent read-only reviews of the current `oja_template.tex`:
 - Three checked coverage of every earlier report: `audit_report_2026-10-06.md`, `issues_for_authors.md` with `_v2.md`, and `LUMINA_scientific_review_and_revision_plan.pdf`. The final audit was checked item by item earlier today.
 - Three audited the text fresh: front matter, methods and Appendices A–B; hydrogen results; helium results, Discussion, Conclusions and Appendix D.

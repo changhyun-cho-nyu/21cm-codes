@@ -1,7 +1,5 @@
 # Response to the final review (1 December 2026)
 
-Thank you for the review and the patch. I did not apply the patch as a whole. I went through it hunk by hunk and rewrote the accepted points in the existing text. `diff_proposed_vs_ours.pdf` compares your proposed version with mine: red struck-out text is in the proposal only, and blue underlined text is in my version only.
-
 ## Before submission
 
 **1. Figure 6 and its text.**
@@ -72,7 +70,13 @@ Thank you for the review and the patch. I did not apply the patch as a whole. I 
 
 Each point below is supported by a measurement, except the three marked "scope", which are decisions about what this paper covers.
 
-- **Introduction rewrite.** I kept my version. The abstract is rewritten (see "Abstract" above), and it keeps the measured He/H bubble-size ratio: the MFP medians give 3.53 at x̄ = 0.1 and 1.75 at x̄ = 0.9, hence "1.7–3.5".
+- **Introduction rewrite.** I kept my paragraph and added each of your points to it:
+  - Lumina is no longer called "high-resolution".
+  - It names the simplified radiation treatment below z = 4.75.
+  - It cites Basu et al. for the dependence of the 3.46 cm power on the assumed spin-temperature coupling.
+  - It states that the gas-cell signal is compared with the same gas averaged onto the 640³ grid.
+  - It says that, for helium, the statistics separate the structure set by the gas density from the imprint of helium reionization.
+  - The abstract is rewritten (see "Abstract" above), and it keeps the measured He/H bubble-size ratio: the MFP medians give 3.53 at x̄ = 0.1 and 1.75 at x̄ = 0.9, hence "1.7–3.5".
 - **Scope: the matched 50 cMpc X-ray/no-X-ray runs and the Jeans-floor tests in Section 4.** These are separate simulations, with a 50 cMpc box and source-free controls, that this paper does not describe. Presenting them would need their own methods section. We decided to keep cosmic-dawn calibration and no-X-ray results for separate work, and the paper makes no quantitative cosmic-dawn claim.
 - **The 29–36 times per ion and the 4 per cent of the He II mass (Appendix C).** These are measured whole-box quantities:
   - He II-weighted brightness factors of 0.759 / 0.739 / 0.685 in dense gas against 0.026 / 0.021 / 0.021 in the IGM give 29.2 / 35.7 / 32.9 per ion;
@@ -82,7 +86,7 @@ Each point below is supported by a measurement, except the three marked "scope",
 - **Basu et al. values.** These are read from their Figure 4, at the redshift z = 4.18 used in their maps, as your evidence file also notes. I kept them as approximate values (≈).
 - **Angular-covariance numbers (Appendix A).** These come from a dedicated ray test (`check_angular_covariance.py`: 1000 points, 192 directions, star-forming gas masked). Directly traced J over the product of averages is 1.34 (stars) and 1.47 (AGN) at z = 6.35, and 1.024 / 1.030 at z = 5. That is up to 30 per cent at z ≈ 6.3 and at most 3 per cent at z ≤ 5. With the continuum supplying at most 2 per cent of the mean signal, the effect on δT_b^He is at most 0.3 per cent.
 - **Stellar window fractions.** The quoted ≥ 94 and ≥ 96 per cent refer to the fiducial young-star mixtures. Your own integration gives 94.1–99.4 and 98.8–99.9 per cent for them. Only the single Z = 0.04 grid point drops to 92.7 per cent.
-- **Scope: describing the metallicity test through 64 sub-volumes (Appendix B).** The appendix reports the fractional change of the mean for each metallicity. That change is measured in the gas cells and applied to the whole-box fiducial mean. I kept the shorter description.
+- **Describing the metallicity test through 64 sub-volumes (Appendix B).** The appendix reports the change of the mean for each metallicity. That change is currently measured in the gas cells of 64 sub-volumes and added to the whole-box fiducial mean. Instead of describing the sub-volumes, I am rerunning the test on every gas cell of the full snapshots (started 1 December). Appendix B and its figure will be updated when it finishes.
 - **Scope: the high-redshift lightcone sentence.** The lightcone is a visualization. The paper makes no quantitative cosmic-dawn claim from it.
 - **The signed cross-power shares in Appendix C.** The text gives 90–100 per cent below 1+δ = 100 and about half from the IGM for z ≥ 3.4. This agrees with your table: 0.90–1.01 and 0.48–0.58 over z = 3.37–5, and 93.8 and 47.8 per cent at z = 4.
 
@@ -95,4 +99,27 @@ I agree that all three questions belong in separate work. The paper is written t
 
 ## Worth doing with the submission
 
-The local mirrors of `ps_hydro.png`, `ps_helium.png` and `matter_ps.png` will be synchronised with the Overleaf versions at 10 bins per decade, which are the accepted exports.
+Done. The local mirrors of `ps_hydro.png`, `ps_helium.png` and `matter_ps.png` now match the Overleaf exports at 10 bins per decade. Their hashes equal those in your `measurements.txt` (aabf372d…, c8e41979…, 88fa9440…).
+
+## Further changes after a second internal audit
+
+After your review I ran a second full audit: six independent read-only reviews, and every quoted number recomputed from the production outputs. Every number in the text now matches the data. The text changes are:
+- **Abstract.** The power-spectrum peak and sign-flip statement is now limited to the H II regions.
+- **Lyα sources.** The paper no longer says that stars dominate the Lyα background. The AGN share of J_α^He grows from 14 per cent at z = 5 to 58 per cent at z = 3.
+- **Bubble growth.** It is no longer called inside-out reionization in the lightcone, bispectrum and MFP text. The order of the power-spectrum peaks is attributed to the growth of the H II regions.
+- **Survey curves.** The 1σ curves are called each survey's own uncertainty throughout, not a noise floor or threshold.
+- **Bispectrum.**
+  - The k = 2 stretched sign change is placed at x̄ = 0.1.
+  - The conclusions give the large-scale sign change as 0.4–0.8.
+  - The non-isosceles trough position is stated separately for the brightness and ionization fields.
+- **Helium.**
+  - The bright tail is attributed to voxels, not to dense gas alone.
+  - The sub-volume quasar statement is hedged.
+  - The Lyα share is quoted as "at most 2 per cent" everywhere.
+  - The Spina et al. gap is "more than two orders of magnitude".
+- **Methods.**
+  - Gas-cell pixels are volume-weighted means of their cells, and the map mean is within 1 per cent of the cell mean.
+  - The 1280³ renders are named for the hydrogen bubble sizes.
+  - The interpolated MFP value at z = 4.75 is labelled.
+  - The H II median is quoted as 1.17 cMpc, so that 4.1/1.17 gives the quoted ratio 3.5.
+- **Style.** Undefined acronyms, prose colons and several wording points.
