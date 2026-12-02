@@ -859,9 +859,20 @@ Every number below was recomputed on 2026-12-01 from the production outputs on O
     - the metallicity method as whole-box fiducial plus the 64-cube change;
     - survey "reference values" in Figure 6, which reverses the "1σ" wording (MWA Table 4 gives no confidence level, LOFAR Table 3 no error column);
     - the AI statement.
-  - Figure 6 is the auditor's PNG (all 52 limits, legend "Survey reference"). `visual_PS.ipynb` cell 4 still has `set_ylim(1e3, 5e5)` and "1σ noise floor".
+  - Figure 6 is the auditor's PNG (all 52 limits, legend "Survey reference"). `visual_PS.ipynb` cells 4–6 now reproduce it: `ax_right_top.set_ylim(225, 5e7)`, legend "Survey reference" and matching comments (commit 29bc34b; the auditor's `plot_hydrogen_limits.py` hash check no longer matches, as expected).
   - Synced tex 01:55 compiles to 36 pages, with no undefined references and no overfull boxes. `abstract_arxiv.txt` is updated (1840 characters).
   - Three pasting slips remained at the 01:55 sync: the duplicate "It also depends…" sentence at l.655, the old and new sentences both kept at l.1328, and `% Write your keywords here` at l.124.
+
+- **Validation pass and edits (2026-12-02, afternoon; compiled 36 pages, no undefined references):**
+  - Full read of the compiled paper; doubtful numbers checked against this file. Confirmed: He/H MFP ratios 3.53 → "3.5" and 106.5/60.93 = 1.748 → "1.7"; the factor ≈ 50 (640³ keeps 1.9 % of the gas-cell power at z = 4); r = 0.90–0.99; abstract, body and conclusions agree.
+  - **Errors fixed:** (1) §2.4 "about 98 per cent below z ≈ 5.5" contradicted the VID text (≤ 45 % of the mean at z = 5.5); now "15 per cent at z = 6.35 and 98 per cent at z = 4" (source: §6.2 of this file, star-forming H I shares at renders 300 and 500) and "below z ≈ 5 … mainly from it"; CLAUDE.md corrected too. (2) Repeated sentences at the end of the VID paragraph (l.655) removed.
+  - **Small fixes:** "Figures 5 and 7" order (l.220); "in the fiducial heating model" in the §4.2 z = 9.2 sub-volume sentence; l.732 THESAN-1 described as "smaller, higher-resolution" (the comparison does not separate box size and resolution, §3.3.1).
+  - **Conclusion sentence (l.1355) split:** T_S ≫ T_γ below z ≈ 8 in the fiducial run; "at z ≲ 7 depends only weakly on the exact spin temperature"; "at z ≈ 8 it still depends on the X-ray heating efficiency"; next sentence "this weak dependence". Basis (uniform T_K rescaling, estimate): T_K/10 changes the z = 7 mean by −12 to −17 % (power −22 to −31 %), the z = 8 mean by −36 to −49 %.
+  - **Fig. 1 caption:** above z ≈ 11 each pixel averages cold and warm neutral gas, so the sign of the 21 cm colours is not reliable (the 640³ cone is in emission where the whole-box gas cells absorb).
+  - **Redshift space (review item 6):** new paragraph after Eq. (1)–(2): linear Kaiser monopole factor 1 + 2β/3 + β²/5 ≈ 1.4 for the 3.46 cm power at k = 0.1, β = f/b_rel with the measured b_rel = 1.7–2.0 and f = 0.986–0.994 (Lumina cosmology) at z = 3.4–5 (1.38–1.46); not valid on small scales. Kaiser1987 added to the bib. No factor for 21 cm (ionization-dominated).
+  - **Trims:** §4.3 shortened to three paragraphs (dropped the generic framing, the global-signal mention and "unprecedented"); the two 3.46 cm paragraphs of the introduction merged (He II defined at first use; user kept the "As a result…/Together…" closing sentences); §3.3 opening merged (old second paragraph commented out). User kept the 21 cm physics paragraphs and the §3.4 openings. **Not in the synced tex (as of 2026-12-02 afternoon):** the simulation-methods trim (intro l.175–180) and the §3.2 VID-opening trims (the "phase structure" wording of a one-point statistic is still at l.608); ask whether these were skipped on purpose.
+  - **Repeat scan** (all sentences outside comments, exact and ≥ 80 % similar): one real repeat left, "This behavior matches the isosceles case." at l.1058 and l.1063 (§3.4.4); fix proposed for l.1063. Other matches are paired captions, caption/text pairs and abstract/conclusion restatements.
+  - **Not adopted:** THESAN-1 vs THESAN-2 gas-cell resolution test for review item 5 (user: skip); the 21 cm × 3.46 cm cross-correlation stays out of the paper (§10.6, user decision).
 
 ### 10.2 Whole-box metallicity rerun (Appendix B)
 - **Why:** the figure currently uses `metallicity/cubes_merge_2026-11-29`, which adds the 64-cube change to the whole-box fiducial. The user asked for every gas cell.
@@ -909,3 +920,23 @@ Measured with `scratchpad/mfp_cap.py`, read-only, using the BSD.ipynb convention
 
 - Reproduces the second review's numbers exactly (16–23 % of the mean and 21–28 % of the variance at z = 6.4–5.8; 45 % at z = 5.5).
 - At z = 5 the star-forming pixels carry 97 % of the mean and 99 % of the variance, so the z = 5 skewness and kurtosis (64, 9.2×10³) describe those pixels.
+
+### 10.6 21 cm × 3.46 cm cross-correlation (2026-12-02, job 31350843)
+`run_cross_h_he.sh` (commit 9185c28; `cross_spectrum.py` unchanged): A = gas-cell 3.46 cm map (`RIN_cell_He_NNN:rin`), and for comparison the 640³ He map (`cellmap:dTb_production`); B = production 21 cm map (`Tb_maps_prod/H_real_wf/RIN_<render>:rin`, SPIN_MODEL 1, real space) at the exact render. Pairs with an exact-render 21 cm map only (none at renders 226, 256, 280, 326, 386). Output `cross_h_he/cross_{cell,prod}_HHe_NNN.npz`; COMPLETED in 6 min. Mock-tested and reviewed before the run.
+
+r at k = 0.1 h/cMpc (log-k interpolation between the bins at 0.0897 and 0.1129), gas-cell / 640³ He map:
+
+| snap : render | z | r(0.1) cell | r(0.1) 640³ | small scales (cell) |
+|---|---|---|---|---|
+| 57 : 184 | 8.90 | +0.43 | +0.43 | zero at k ≈ 0.23; −0.44 at k ≈ 0.9 |
+| 66 : 209 | 8.00 | −0.90 | −0.90 | −0.81 at k ≈ 0.45, −0.61 at 0.9 |
+| 92 : 304 | 6.29 | −0.97 | −0.98 | zero at k ≈ 1.5; +0.32 at 4.5 |
+| 102 : 346 | 5.73 | −0.83 | −0.85 | zero at k ≈ 0.6 |
+| 106 : 364 | 5.50 | −0.60 | −0.63 | zero at k ≈ 0.3 |
+| 116 : 406 | 5.00 | +0.71 | +0.63 | positive at all k (+0.39 at 0.04 to +0.85 at 0.9) |
+
+- Anti-correlated on large scales from z = 8.0 to 5.5 (Bagla & Loeb 2009's expectation), strongest at z = 6.3.
+- z = 8.9: positive on large scales, negative below k ≈ 0.23. The large-scale sign change between z = 8.9 and 8.0 brackets the minimum of the 21 cm power at k = 0.1 (z ≈ 8.7, paper §3.3.1). Interpretation (not tested): the large-scale 21 cm fluctuations at z = 8.9 follow the heating pattern of the fiducial X-ray model; z ≳ 9 is the qualitative regime.
+- z = 5: positive at all k; the 21 cm signal is then ≤ 97 % from star-forming pixels (§10.5) and the 3.46 cm signal follows the density.
+- The sign change on small scales moves to larger scales as reionization ends (k ≈ 1.5 → 0.6 → 0.3 from z = 6.3 to 5.5).
+- r does not depend on the He evaluation: the 640³ He map gives the same r at k = 0.1 to within 0.03 at z ≥ 5.5 (0.63 vs 0.71 at z = 5). The cross mixes a gas-cell He map with a render H map; say so in any write-up.
