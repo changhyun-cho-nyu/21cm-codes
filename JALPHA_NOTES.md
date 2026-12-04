@@ -887,6 +887,31 @@ Every number below was recomputed on 2026-12-01 from the production outputs on O
 - **Memory:** lowered to 12 GB with `scontrol update … MinMemoryNode=12000`. Measured MaxRSS is 5.07 GB, and ou_mki nodes were memory-bound. Running tasks doubled from 26 to 52 and later reached 81.
 - **Still to submit**, as the 500-task account limit allows: He snapshots 74 80 86 92 97 102 106 111 116 121 126 131 139 141 144 146 150 152 155 158 (32 tasks each). Then run `run_metal_table.sh`, which merges and builds the table, and remake `plot_metallicity_z10.py`. Then remove the cube description from Appendix B, and update RESPONSE.md and the paper.
 - **Expected change:** the cube change carries about 2 per cent statistical error, so the curves should move by well under 1 per cent of the signal.
+- **What happened (2026-12-02/03):**
+  - Tasks ran slower than the timing runs under load: He 9–15 µs per cell, H 68–71 µs per cell in the slowest blocks of snapshot 48. The 24 h limit killed 22 H tasks (31245290: 26, 52–54, 93, 94, 96, 100–103, 119–121, 124, 192, 287–290, 295, 296) and 9 He tasks (31245584: 0, 64–68, 82–84). At the kill, the He tasks were 83–99 % done and the H tasks 49–75 %. A task writes its file only at the end, so they left nothing. The ORCD request to extend the running jobs' time limit did not take effect.
+  - `run_metal_box.sh` got `RERUN=1` (commit 5264829, mock-tested on the real file listing, independent review): it runs chosen array indices of an earlier submission (same LINE, SNAPS, SPLIT), refuses indices outside the array and any task whose file exists. Reruns `31404323` (H, 22 tasks) and `31404346` (He, 9 tasks), `--mem=16G --time=3-00:00:00`: all COMPLETED. Peak RSS of the 12 GB tasks was 11.7–12.0 GB.
+  - `31351590`: He 74 80 86 92 97, SPLIT = 2, 320 tasks, all COMPLETED within 24 h.
+  - `31533734` (submitted 2026-12-03): He 102 106 111 116 121 126 131 139 141 144 146 150 152 155 158, SPLIT = 1, 480 tasks, `--mem=16G --time=3-00:00:00`.
+- **Merge of the finished snapshots (`run_metal_table.sh`, job 31533721, 2026-12-03, commit 5264829, COMPLETED in 51 s):** H 48/57/66 (128 task files each) and He 48–97 (8 snapshots), every cell of each snapshot (2.140–2.158×10¹¹). Fiducial vs the gas-cell scan per row block: Σ V to ≤ 4×10⁻¹⁵; Σ V δT_b to ≤ 3×10⁻¹⁵ (H) and ≤ 4.5×10⁻⁷ (He, float32 scan sums). Whole-box fiducials unchanged: H +17.44018 / +19.15314 / +16.62838 mK at z = 10.01 / 8.90 / 8.00. Output: `metallicity/box_{H,He}/box_*_NNN.csv`, `metallicity/metallicity_global.{csv,png}` (new files; `cubes_merge_2026-11-29/` untouched). The table will be rebuilt once 31533734 is done.
+  - **Whole box vs the cube method** (relative change of the mean, new / cube; the 640³ rows below z = 8 are identical):
+
+    | line | z | Z = 10⁻⁵ | Z = 0.04 | span of the 13 Z | max \|new − cube\| over the 13 Z (% of the mean) |
+    |---|---|---|---|---|---|
+    | H | 10.01 | +0.276 / +0.277 % | −4.849 / −4.877 % | 5.125 / 5.155 % | 0.028 |
+    | H | 8.90 | +0.229 / +0.228 % | −3.033 / −3.019 % | 3.263 / 3.248 % | 0.014 |
+    | H | 8.00 | +0.211 / +0.209 % | −2.089 / −2.067 % | 2.300 / 2.276 % | 0.022 |
+    | He | 10.01 | +0.017 / +0.018 % | −0.049 / −0.050 % | 0.066 / 0.068 % | 0.002 |
+    | He | 8.90 | +0.033 / +0.033 % | −0.065 / −0.066 % | 0.098 / 0.099 % | 0.001 |
+    | He | 8.00 | +0.068 / +0.067 % | −0.092 / −0.090 % | 0.160 / 0.157 % | 0.002 |
+    | He | 7.46 | +0.115 / +0.115 % | −0.116 / −0.117 % | 0.231 / 0.232 % | 0.001 |
+    | He | 6.99 | +0.181 / +0.184 % | −0.141 / −0.143 % | 0.322 / 0.327 % | 0.003 |
+    | He | 6.63 | +0.274 / +0.286 % | −0.172 / −0.180 % | 0.446 / 0.465 % | 0.012 |
+    | He | 6.29 | +0.416 / +0.437 % | −0.218 / −0.229 % | 0.634 / 0.666 % | 0.021 |
+    | He | 5.99 | +0.634 / +0.682 % | −0.291 / −0.312 % | 0.925 / 0.995 % | 0.048 |
+
+  - As expected, every change is ≤ 0.05 % of the signal. Two H numbers of Appendix B move by one rounding step: Z = 0.04 at z = 10 from 4.9 to **4.8** per cent, and the span at z ≈ 8.9 from 3.2 to **3.3** per cent (paste-ready sentences given to the user 2026-12-03). "0.2–0.3 per cent" (Z = 10⁻⁵), "2.1 per cent at z = 8" and "less than 1 per cent below z ≈ 6.3" stand.
+  - Radiative share of the whole-box H mean (1 − ⟨δT_b⟩_noJ/⟨δT_b⟩_fid): 0.877 / 0.883 / 0.874 at z = 10.01 / 8.90 / 8.00; the AGN-only mean is 2.14 / 2.28 / 2.21 mK. He at z ≥ 8: 0.0005–0.0009.
+  - **Still to do:** the He numbers of Appendix B (+6.2 % at z = 4.25; −1.4 % at z ≈ 4.5–4.75; +1.7 / −0.6 % at z ≈ 5.5) come from snapshots in 31533734. After it: `run_metal_table.sh` again, `plot_metallicity_z10.py` on `metallicity/` (not `cubes_merge_2026-11-29`), replace the 64-subvolume method sentences, RESPONSE.md changes 6, 34 and 42.
 
 ### 10.3 Open
 - **z = 4 continuum note:** the main z = 4 He map uses the J of render 500 (z = 4.01), while Appendix C uses render 501. The means differ by 0.015 per cent. RESPONSE.md states this. Whether the paper mentions it is undecided (the user's call).
@@ -955,3 +980,32 @@ From the whole-box density-bin sums (`dens_He_Ly/dens_He_{116,136,158}.csv`, rea
 - The factor 40–50 is the IGM only (1/0.021–0.026); the whole-box mean changes by ×12 / ×8 / ×2 at z = 5 / 4 / 3.
 - At z = 5–4 saturation would move most of the signal from dense gas into underdense gas, reversing the paper's "signal follows dense gas" result there; at z = 3 the IGM is mostly He III and the dense gas still dominates.
 - Basu+2026's ~100× (≈10⁻² vs ≈1 µK at z = 3) is for their model; Lumina's z = 3 ratio is 2 because its z = 3 signal sits in dense, nearly saturated gas.
+
+### 10.8 21 cm without the spin-temperature calculation (2026-12-02, job 31384973)
+**Question (user, 2026-12-02):** how much do the 21 cm maps change if T_S is not computed? `saturated_H.py` (`run_saturated_H.sh`, commit 4008f3b) builds two variants from the same 640³ render fields as the production maps (real space, mass-weighted inputs, constants of `tb_physics.Line('H', spin_model=1)`), with no J_α:
+- **sat:** T_S ≫ T_γ (the THESAN-1 convention), δT_b = P x_HI (1+δ);
+- **T_S = T_K:** full coupling with the gas temperature kept, δT_b = P x_HI (1+δ)(1 − T_γ/T_K) x_CMB.
+
+**Checks (every task):** `check_Tb_maps.py` reproduces the production map (C/here 0.9999852 in every plane, max relative difference per cell 1.5×10⁻⁵); the production spectrum from `ps_from_map.spectrum` matches the C PS file (identical mode counts, ratio 0.999993–1.000005).
+
+**Run:** 13 tasks, `--time=02:00:00`. 10 COMPLETED (53 min–1 h 46 min). Tasks 7, 8, 9 (renders 264, 283, 300; x̄_HII = 0.5 / 0.6 / 0.7, z = 6.87 / 6.59 / 6.35) hit the time limit after their checks passed and wrote nothing. Not rerun yet (command: `sbatch --array=7-9 --time=04:00:00 run_saturated_H.sh`). Output: `/orcd/data/mvogelsb/004/chcho/saturated_H/` (`PS_{sat,tk}_NNN.out`, `saturated_H_NNN.npz`); summaries in `logs/satH_31384973_<task>.out`.
+
+**Results** (variant / production; Δ² averaged over |log₁₀(k/k₀)| < 0.05; x̄ = ⟨x_HII⟩_V of the Figure 6 renders):
+
+| render | z | x̄_HII | prod ⟨δT_b⟩ [mK] | ⟨δT_b⟩ sat | ⟨δT_b⟩ T_S = T_K | Δ² sat k = 0.1 / 0.5 / 1 | Δ² T_S = T_K k = 0.1 / 0.5 / 1 |
+|---|---|---|---|---|---|---|---|
+| 156 | 10.01 | – | 19.986 | 1.312 | 1.104 | 0.365 / 0.688 / 0.863 | 1.056 / 1.174 / 1.196 |
+| 177 | 9.16 | 0.1 | 20.213 | 1.159 | 1.063 | 0.530 / 1.008 / 1.074 | 1.000 / 1.120 / 1.125 |
+| 184 | 8.90 | – | 19.788 | 1.130 | 1.055 | 0.762 / 1.097 / 1.107 | 1.026 / 1.109 / 1.110 |
+| 203 | 8.20 | 0.2 | 17.707 | 1.080 | 1.039 | 1.402 / 1.157 / 1.124 | 1.133 / 1.080 / 1.079 |
+| 209 | 8.00 | – | 16.815 | 1.070 | 1.035 | 1.305 / 1.146 / 1.118 | 1.110 / 1.073 / 1.072 |
+| 220 | 7.63 | 0.3 | 14.938 | 1.055 | 1.030 | 1.186 / 1.121 / 1.104 | 1.079 / 1.062 / 1.061 |
+| 242 | 7.21 | 0.4 | 12.359 | 1.042 | 1.025 | 1.117 / 1.094 / 1.086 | 1.059 / 1.051 / 1.051 |
+| 318 | 6.10 | 0.8 | 3.700 | 1.022 | 1.016 | 1.048 / 1.048 / 1.046 | 1.033 / 1.032 / 1.032 |
+| 338 | 5.83 | 0.9 | 1.913 | 1.018 | 1.014 | 1.041 / 1.041 / 1.039 | 1.029 / 1.029 / 1.028 |
+| 364 | 5.50 | – | 0.577 | 1.013 | 1.011 | 1.034 / 1.033 / 1.029 | 1.026 / 1.024 / 1.022 |
+
+- The saturated assumption raises the mean by 31 % at z = 10 and 16 % at x̄ = 0.1 (z = 9.16), then by 8 / 5.5 / 4.2 % at x̄ = 0.2 / 0.3 / 0.4 and ≤ 2.2 % at x̄ ≥ 0.8. Of that, the incomplete Lyα coupling (T_S = T_K column) is 6.3 % of 15.9 % at z = 9.16 and 2.5 % of 4.2 % at z = 7.21; the rest is the finite T_K.
+- Δ² at k = 0.1: the saturated map has less large-scale power at z ≥ 8.9 (×0.37 at z = 10, ×0.53 at x̄ = 0.1) and more at x̄ = 0.2–0.4 (×1.40 → ×1.12); at k = 0.5–1 it is ×1.01–1.16 at x̄ ≤ 0.4. At x̄ ≥ 0.8 every ratio is 1.03–1.05, nearly scale-independent.
+- At z ≥ 9 these are ratios of 640³ maps, which are themselves not quantitative there (640³/gas cells = 1.15 in the mean at z = 10, §6.1 item 11).
+- Paper sentences this touches (no text changed; the user decides): l.539 ("By z ≲ 12 … T_S ≫ T_γ … insensitive to further thermal evolution": the mean is still 13–31 % from saturation at z ≈ 9–10); l.1346 ("At z ≲ 7 … depends only weakly on the exact spin temperature": ≤ 4.2 % in the mean and ≤ 12 % in Δ² at z ≤ 7.21, ≤ 2.2 % / 5 % at z ≤ 6.10; the three missing renders lie in this range); l.763 (THESAN-1, saturated: a saturated Lumina would have 4–16 % more power at k = 0.5–1 for x̄ ≥ 0.2, so the different T_S treatment does not explain Lumina's excess there).
