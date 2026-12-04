@@ -988,7 +988,7 @@ From the whole-box density-bin sums (`dens_He_Ly/dens_He_{116,136,158}.csv`, rea
 
 **Checks (every task):** `check_Tb_maps.py` reproduces the production map (C/here 0.9999852 in every plane, max relative difference per cell 1.5×10⁻⁵); the production spectrum from `ps_from_map.spectrum` matches the C PS file (identical mode counts, ratio 0.999993–1.000005).
 
-**Run:** 13 tasks, `--time=02:00:00`. 10 COMPLETED (53 min–1 h 46 min). Tasks 7, 8, 9 (renders 264, 283, 300; x̄_HII = 0.5 / 0.6 / 0.7, z = 6.87 / 6.59 / 6.35) hit the time limit after their checks passed and wrote nothing. Not rerun yet (command: `sbatch --array=7-9 --time=04:00:00 run_saturated_H.sh`). Output: `/orcd/data/mvogelsb/004/chcho/saturated_H/` (`PS_{sat,tk}_NNN.out`, `saturated_H_NNN.npz`); summaries in `logs/satH_31384973_<task>.out`.
+**Run:** 13 tasks, `--time=02:00:00`. 10 COMPLETED (53 min–1 h 46 min). Tasks 7, 8, 9 (renders 264, 283, 300; x̄_HII = 0.5 / 0.6 / 0.7, z = 6.87 / 6.59 / 6.35) hit the time limit after their checks passed and wrote nothing. Rerun as job 31533725 (`--array=7-9 --time=04:00:00`): all COMPLETED (46 min, 52 min, 2 h 50 min), the same checks passed (C/here 0.9999852, production spectrum vs C file 0.999995–1.000003). Output: `/orcd/data/mvogelsb/004/chcho/saturated_H/` (`PS_{sat,tk}_NNN.out`, `saturated_H_NNN.npz`); summaries in `logs/satH_31384973_<task>.out`.
 
 **Results** (variant / production; Δ² averaged over |log₁₀(k/k₀)| < 0.05; x̄ = ⟨x_HII⟩_V of the Figure 6 renders):
 
@@ -1001,6 +1001,9 @@ From the whole-box density-bin sums (`dens_He_Ly/dens_He_{116,136,158}.csv`, rea
 | 209 | 8.00 | – | 16.815 | 1.070 | 1.035 | 1.305 / 1.146 / 1.118 | 1.110 / 1.073 / 1.072 |
 | 220 | 7.63 | 0.3 | 14.938 | 1.055 | 1.030 | 1.186 / 1.121 / 1.104 | 1.079 / 1.062 / 1.061 |
 | 242 | 7.21 | 0.4 | 12.359 | 1.042 | 1.025 | 1.117 / 1.094 / 1.086 | 1.059 / 1.051 / 1.051 |
+| 264 | 6.87 | 0.5 | 9.922 | 1.035 | 1.022 | 1.085 / 1.077 / 1.072 | 1.048 / 1.044 / 1.044 |
+| 283 | 6.59 | 0.6 | 7.697 | 1.029 | 1.019 | 1.068 / 1.065 / 1.062 | 1.041 / 1.039 / 1.039 |
+| 300 | 6.35 | 0.7 | 5.695 | 1.025 | 1.017 | 1.057 / 1.056 / 1.054 | 1.037 / 1.036 / 1.035 |
 | 318 | 6.10 | 0.8 | 3.700 | 1.022 | 1.016 | 1.048 / 1.048 / 1.046 | 1.033 / 1.032 / 1.032 |
 | 338 | 5.83 | 0.9 | 1.913 | 1.018 | 1.014 | 1.041 / 1.041 / 1.039 | 1.029 / 1.029 / 1.028 |
 | 364 | 5.50 | – | 0.577 | 1.013 | 1.011 | 1.034 / 1.033 / 1.029 | 1.026 / 1.024 / 1.022 |
@@ -1008,4 +1011,36 @@ From the whole-box density-bin sums (`dens_He_Ly/dens_He_{116,136,158}.csv`, rea
 - The saturated assumption raises the mean by 31 % at z = 10 and 16 % at x̄ = 0.1 (z = 9.16), then by 8 / 5.5 / 4.2 % at x̄ = 0.2 / 0.3 / 0.4 and ≤ 2.2 % at x̄ ≥ 0.8. Of that, the incomplete Lyα coupling (T_S = T_K column) is 6.3 % of 15.9 % at z = 9.16 and 2.5 % of 4.2 % at z = 7.21; the rest is the finite T_K.
 - Δ² at k = 0.1: the saturated map has less large-scale power at z ≥ 8.9 (×0.37 at z = 10, ×0.53 at x̄ = 0.1) and more at x̄ = 0.2–0.4 (×1.40 → ×1.12); at k = 0.5–1 it is ×1.01–1.16 at x̄ ≤ 0.4. At x̄ ≥ 0.8 every ratio is 1.03–1.05, nearly scale-independent.
 - At z ≥ 9 these are ratios of 640³ maps, which are themselves not quantitative there (640³/gas cells = 1.15 in the mean at z = 10, §6.1 item 11).
-- Paper sentences this touches (no text changed; the user decides): l.539 ("By z ≲ 12 … T_S ≫ T_γ … insensitive to further thermal evolution": the mean is still 13–31 % from saturation at z ≈ 9–10); l.1346 ("At z ≲ 7 … depends only weakly on the exact spin temperature": ≤ 4.2 % in the mean and ≤ 12 % in Δ² at z ≤ 7.21, ≤ 2.2 % / 5 % at z ≤ 6.10; the three missing renders lie in this range); l.763 (THESAN-1, saturated: a saturated Lumina would have 4–16 % more power at k = 0.5–1 for x̄ ≥ 0.2, so the different T_S treatment does not explain Lumina's excess there).
+- Paper sentences this touches (no text changed; the user decides): l.539 ("By z ≲ 12 … T_S ≫ T_γ … insensitive to further thermal evolution": the mean is still 13–31 % from saturation at z ≈ 9–10); l.1346 ("At z ≲ 7 … depends only weakly on the exact spin temperature": ≤ 4.2 % in the mean and ≤ 12 % in Δ² at z ≤ 7.21, ≤ 2.2 % / 5 % at z ≤ 6.10; renders 264, 283 and 300 now included, inside these bounds); l.763 (THESAN-1, saturated: a saturated Lumina would have 4–16 % more power at k = 0.5–1 for x̄ ≥ 0.2, so the different T_S treatment does not explain Lumina's excess there).
+- Draft figure: `plot_saturated_H.py` (commit 22e550f) → `saturated_H/saturated_H_ratio_z.{png,pdf}` and `saturated_H_ratios.csv` (ratio against z; z ≤ 9 drawn by default). The ORCD copy was made before render 300 finished: rerun it to include 300. User's choice (2026-12-03): a ratio-against-z figure; my suggestion was an appendix with panel (a) only, not decided.
+- HERA (2026-12-03, for a referee-type question "is z ≈ 8 already saturated?"): HERA Phase I gives 27 K < T_S < 630 K (68 %) for the z ≈ 8 neutral IGM (arXiv:2108.07282, not in the bib) and heating above the adiabatic limit by z ≈ 10.4 (`HERA2023`): heated, not necessarily saturated. Lumina's signal-weighted ⟨T_γ/T_S⟩ = 1 − 1/(sat/prod mean) = 0.115 / 0.074 / 0.065 / 0.041 at z = 8.90 / 8.20 / 8.00 / 7.21, i.e. effective T_S ≈ 235 / 340 / 375 / 550 K, inside the HERA range.
+
+### 10.9 Saturation in 21cmFAST, compared with Lumina (2026-12-03/04, job 31568465)
+**Question (user, 2026-12-03):** do semi-analytic models predict the same approach to saturation, and is the k = 0.1 reversal of §10.8 specific to Lumina? Options chosen: A + C (Park+19 defaults, L_X/SFR = 10^39.5 / 40.5 / 41.5) and B (Lumina-matched, "use recommended").
+
+**Code (`semi_analytic/`, commit f8b1bc5):** `run_21cmfast_sat.py` (+ `run_21cmfast_sat.sh`), 21cmFAST 4.3.2 (ORCD env `p21c`, local `21cmfast_env`). Same measurement as `saturated_H.py`: prod = 21cmFAST's `brightness_temp` (real space, exact (1 − e^−τ)(T_S − T_γ)/(1+z); recomputed from the fields, max relative difference 3.4×10⁻⁷), sat = C x_HI(1+δ), tk = the same formula with T_K = `kinetic_temp_neutral`; spectra with `ps_from_map.spectrum`, bands as `saturated_H.band`. Lumina cosmology (σ₈ = 0.8102, n_s = 0.9665 from the Lumina IC parameter file), 500 cMpc box (= 338.3 cMpc/h), HII_DIM 256 / DIM 768 (1.95 cMpc cells), seed 12345, the 13 satH redshifts inserted as evolution nodes (log-spaced, z_max 35, factor 1.02; inserting them changes ⟨T_γ/T_S⟩ by ≤ 1 % and the ratios by ≤ 3 % at shared nodes, x̄_HII by ≤ 0.005 except at the very end of reionization). Independent review 2026-12-03: physics, units, k conversion and parameter plumbing confirmed against the 21cmFAST source; the global-evolution f_esc fit was wrong (coarse 8-node grid) and was replaced by the box tuning below.
+
+**Option B parameters (`fit_lumina_params.py`, `tune_fesc_box.py`):**
+- Lumina's sources, read from its own code and logs (`Lumina_simulation_codes/above_z4p75`; `RT_xray.cc` md5 identical in every Lumina tree and in the X-ray pair runs; Config has `MRT_XRAY`, `RSLAFactor` 0.2): HMXB 1.737 × 10^MF17(Z) erg/s per M☉/yr (Madau & Fragos 2017, 40.04–40.48) and hot ISM 3.3×10⁴⁰ over 13.6 eV–2 keV, nothing above 2 keV. The HMXB SED table is ν L_ν (it reproduces the logged bin fractions 0.748 in 0.5–2 keV, 0.993 above 100 eV; read as L_E it gives 0.898). ISM: 7.5 % in 0.5–2 keV, 75 % above 100 eV. HMXB/ISM injected energy 1.44 (z ≥ 10), 1.35 (8), 1.04 (6).
+- L_X(0.5–2 keV)/SFR = 10^40.58 / 40.55 / 40.45 at z = 10 / 8 / 6 → 40.55; E_0 = 500 eV; α_X = 0.92 (0.5–2 keV); NU_X_MAX = 2 keV (caps the absorbed energy; 21cmFAST's emitted power law has no upper cut).
+- SFRD: Lumina `sfr.txt` column 3 (total SFR, M☉/yr) / (500 cMpc)³: log = −4.06 / −3.07 / −2.56 / −2.14 / −1.69 / −1.45 at z = 15 / 12 / 10 / 8 / 6 / 5. Park+19 is +0.02–0.08 dex above at z = 15–10 and +0.19–0.23 at z = 8–5. Fit (z = 20–5, t_* = 0.5): F_STAR10 = −1.401, α_* = 0.255, log M_turn = 8.926, residuals ≤ 0.06 dex (rms 0.033).
+- f_esc tuned on 3D boxes (128³, 500 cMpc, 15 evaluations): F_ESC10 = −1.016, α_esc = 0.095 → x̄_HII,V = 0.117 / 0.491 / 0.904 at z = 9.165 / 6.869 / 5.832. **At 256³ the box reionizes later:** 0.075 / 0.389 / 0.867 (and 0.145 / 0.22 / 0.30 at z = 8.20 / 7.63 / 7.21 against Lumina's 0.2 / 0.3 / 0.4), so B matches Lumina at fixed x̄, not at fixed z.
+- Not matched: Lyα from 21cmFAST's Pop II spectrum (BPASS gives ~1.0–2.2× more H-band photons per baryon); ĉ = 0.2c not mimicked; X-rays below 0.5 keV (25 % of the HMXB and 92 % of the ISM injection in Lumina) do not escape; Park+19 template keeps Lyα and CMB heating off; EH power spectrum.
+
+**Run (job 31568465, ou_mki, 16 CPUs, 48 GB):** all 4 COMPLETED (49 min–1 h 21 min). Output `/orcd/data/mvogelsb/004/chcho/sat21cmfast/sat21cmfast_<model>.{npz,csv}`. Fully ionized (ratios nan): Park+19 at z = 5.50 (all three L_X) and 5.83 (L_X = 41.5).
+
+**Results** (sat / prod of the mean; x̄ = the model's own ⟨x_HII⟩_V):
+
+| x̄_HII,V | Lumina | Park+19 10^39.5 | Park+19 10^40.5 | Park+19 10^41.5 | B (Lumina-matched) |
+|---|---|---|---|---|---|
+| ≈ 0.2 | 1.080 | absorption | 1.87 | 1.076 | 1.15 |
+| ≈ 0.4 | 1.042 | absorption | 1.145 | 1.034 | 1.064 |
+| ≈ 0.5 | 1.034 | 11.9 (near zero crossing) | 1.089 | 1.022 | 1.048 |
+| ≈ 0.6 | 1.029 | 2.26 | 1.053 | 1.017 | 1.038 |
+| ≈ 0.8–0.9 | 1.018–1.022 | 1.15–1.28 | 1.023–1.027 | 1.012–1.014 | 1.026 |
+
+- Signal-weighted ⟨T_γ/T_S⟩ at z = 8: Lumina 0.065; Park+19 0.126 (10^40.5), 0.028 (10^41.5), 1.37 (10^39.5, absorption); B 0.187.
+- Lumina's approach to saturation lies between Park+19 at 10^40.5 and 10^41.5 (closer to 41.5 at x̄ ≈ 0.2–0.4, towards 40.5 later).
+- **The k = 0.1 reversal is generic:** in every 21cmFAST model sat/prod of Δ²(k = 0.1) is ≪ 1 during the heating transition and > 1 after it (B ×0.025 → ×0.10 → ×3.0 at z = 10 / 9.17 / 8.20; Park+19 10^40.5 ×0.03 at z = 10 → ×5.7 at 8.90; 10^39.5 up to ×27 at z = 7.63; 10^41.5 ×2.8 at z = 10). Lumina's ×0.37 → ×1.40 is the same behaviour, shifted by its heating history.
+- With Lumina's own SFRD and 0.5–2 keV L_X, 21cmFAST heats less than Lumina (⟨T_γ/T_S⟩ 0.19 vs 0.065 at z = 8). Likely reasons, not tested: the soft (< 0.5 keV) injection that 21cmFAST's E_0 removes, Lyα/CMB heating off in the template, and the 640³ maps' high mass-weighted pixel T (small at z ≤ 9).
+- Draft figure: `semi_analytic/plot_sat_compare.py` → `sat21cmfast/sat_compare.{png,pdf,csv}` (mean and Δ²(k = 0.1) ratios against x̄ and z; Lumina z > 9 open symbols; ratios ≤ 0 or nan left out and listed). Not in the paper; the user decides.
