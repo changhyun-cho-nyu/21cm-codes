@@ -12,7 +12,7 @@
 **2. Helium maps.**
 - The archived gas-cell maps stay as the paper's product.
 - Appendix A now states that they used the earlier form τ_GP^He = 6.0×10³ x_HeII [(1+z)/7]^{3/2} for S_α^He, and that the local form changes δT_b^He by less than 0.03 per cent.
-- On the z = 4 continuum: you are right. The main map of full snapshot 136 used the Lyα background of render 500 (z = 4.01). The Appendix C maps use the matched render 501 (z = 4.00). The whole-box means are 0.0780146 and 0.0780261 µK, 0.015 per cent apart.
+- On the z = 4 continuum: you are right. The main map of full snapshot 136 used the Lyα background of render 500 (z = 4.01). The Appendix D maps use the matched render 501 (z = 4.00). The whole-box means are 0.0780146 and 0.0780261 µK, 0.015 per cent apart.
 
 **3. Figure 12 medians.**
 - I read all 23 hydrogen and 63 helium production histograms with the plotting convention of `BSD.ipynb`.
@@ -44,14 +44,14 @@
 - Body: averaging onto 640³ before evaluating the line retains 24, 14 and 5 per cent of the gas-cell mean and 3.1, 1.9 and 0.3 per cent of the k = 0.1 power at z = 5, 4 and 3.
 - The 21 cm power minima are described as consistent with the hand-over from spin-temperature to ionization fluctuations, not as the point where the two are equal.
 - Topology language: "ionized gas (He III) fills most of the volume" replaces "the topology inverts" in the hydrogen and helium bispectrum and sign-flip text. The quasar-clustering and source-population statements now say "may reflect" and "consistent with".
-- Midpoint imprint: the power-spectrum section and the conclusions now give its scale, epoch and denominator. Near the midpoint, x_HeIII accounts for about 10 per cent of the power at k = 0.1 beyond its linear relation to density. In Appendix C this is 10 per cent of the total at z = 4.0, or 69 per cent of the power not linearly correlated with density.
+- Midpoint imprint: the power-spectrum section and the conclusions now give its scale, epoch and denominator. Near the midpoint, x_HeIII accounts for about 10 per cent of the power at k = 0.1 beyond its linear relation to density. In Appendix D this is 10 per cent of the total at z = 4.0, or 69 per cent of the power not linearly correlated with density.
 - Comparison with Spina et al.: our 640³ value is within a factor of 6 of theirs. The text now says the remaining difference may reflect the ionization history and the spin-temperature calculation.
 - Appendix A:
   - the He II escape-fraction motivation is reworded, and its frequency dependence is stated as uncertain;
   - the T_α^He bound is restated for He II gas down to about 3×10³ K, as a bound on the mean;
   - the wing-coefficient bound now says S_α^He > 0.98 with the H I coefficient and > 0.95 with the He II coefficient.
 - Conclusions: the metallicity result holds at fixed gas properties, and the 3.46 cm bispectrum is positive in every configuration and redshift we computed.
-- Appendix C:
+- Appendix D:
   - at z = 4, saturating the dense gas would raise its contribution by 35 per cent and the mean by 22 per cent;
   - the null test removes only the quadratic density dependence;
   - the coefficients are computed in each k bin and interpolated linearly in log k to the quoted wavenumbers.
@@ -78,7 +78,7 @@ Each point below is supported by a measurement, except the three marked "scope",
   - It says that, for helium, the statistics separate the structure set by the gas density from the imprint of helium reionization.
   - The abstract is rewritten (see "Abstract" above), and it keeps the measured He/H bubble-size ratio: the MFP medians give 3.53 at x̄ = 0.1 and 1.75 at x̄ = 0.9, hence "1.7–3.5".
 - **Scope: the matched 50 cMpc X-ray/no-X-ray runs and the Jeans-floor tests in Section 4.** These are separate simulations, with a 50 cMpc box and source-free controls, that this paper does not describe. Presenting them would need their own methods section. We decided to keep cosmic-dawn calibration and no-X-ray results for separate work, and the paper makes no quantitative cosmic-dawn claim.
-- **The 29–36 times per ion and the 4 per cent of the He II mass (Appendix C).** These are measured whole-box quantities:
+- **The 29–36 times per ion and the 4 per cent of the He II mass (Appendix D).** These are measured whole-box quantities:
   - He II-weighted brightness factors of 0.759 / 0.739 / 0.685 in dense gas against 0.026 / 0.021 / 0.021 in the IGM give 29.2 / 35.7 / 32.9 per ion;
   - gas above 1+δ = 100 holds 4.1 per cent of the He II mass at z = 5.
 - **"The low early values come from the partly ionized gas" (helium sign flip).** The binary-field test supports it: with the same threshold as the MFP, the sign flip at z = 5 gives 6.10 cMpc, equal to the MFP mean of 6.14 cMpc.
@@ -86,16 +86,16 @@ Each point below is supported by a measurement, except the three marked "scope",
 - **Basu et al. values.** These are read from their Figure 4, at the redshift z = 4.18 used in their maps, as your evidence file also notes. I kept them as approximate values (≈).
 - **Angular-covariance numbers (Appendix A).** These come from a dedicated ray test (`check_angular_covariance.py`: 1000 points, 192 directions, star-forming gas masked). Directly traced J over the product of averages is 1.34 (stars) and 1.47 (AGN) at z = 6.35, and 1.024 / 1.030 at z = 5. That is up to 30 per cent at z ≈ 6.3 and at most 3 per cent at z ≤ 5. With the continuum supplying at most 2 per cent of the mean signal, the effect on δT_b^He is at most 0.3 per cent.
 - **Stellar window fractions.** The quoted ≥ 94 and ≥ 96 per cent refer to the fiducial young-star mixtures. Your own integration gives 94.1–99.4 and 98.8–99.9 per cent for them. Only the single Z = 0.04 grid point drops to 92.7 per cent.
-- **Describing the metallicity test through 64 sub-volumes (Appendix B).** The appendix reports the change of the mean for each metallicity. Instead of describing the sub-volumes, we reran the test on every gas cell of the full snapshots. Appendix B and its figure now use these whole-box means, and the sub-volume description is gone. The changes moved by at most 0.21 percentage points for helium and 0.03 for hydrogen. Two quoted numbers changed. The 21 cm decrease at z = 10 for Z = 0.04 is now 4.8 per cent (was 4.9), and the spread near the emission peak is 3.3 per cent (was 3.2). The 3.46 cm rise at z ≈ 5.5 for Z = 10⁻⁵ is now 1.6 per cent (was 1.7). The other values and the conclusion are unchanged.
+- **Describing the metallicity test through 64 sub-volumes (Appendix C).** The appendix reports the change of the mean for each metallicity. Instead of describing the sub-volumes, we reran the test on every gas cell of the full snapshots. Appendix C and its figure now use these whole-box means, and the sub-volume description is gone. The changes moved by at most 0.21 percentage points for helium and 0.03 for hydrogen. Two quoted numbers changed. The 21 cm decrease at z = 10 for Z = 0.04 is now 4.8 per cent (was 4.9), and the spread near the emission peak is 3.3 per cent (was 3.2). The 3.46 cm rise at z ≈ 5.5 for Z = 10⁻⁵ is now 1.6 per cent (was 1.7). The other values and the conclusion are unchanged.
 - **Scope: the high-redshift lightcone sentence.** The lightcone is a visualization. The paper makes no quantitative cosmic-dawn claim from it.
-- **The signed cross-power shares in Appendix C.** The text gives 90–100 per cent below 1+δ = 100 and about half from the IGM for z ≥ 3.4. This agrees with your table: 0.90–1.01 and 0.48–0.58 over z = 3.37–5, and 93.8 and 47.8 per cent at z = 4.
+- **The signed cross-power shares in Appendix D.** The text gives 90–100 per cent below 1+δ = 100 and about half from the IGM for z ≥ 3.4. This agrees with your table: 0.90–1.01 and 0.48–0.58 over z = 3.37–5, and 93.8 and 47.8 per cent at z = 4.
 
 ## Work you would defer
 
 I agree that all three questions belong in separate work. The paper is written to stay within that scope.
 - **Calibrated cosmic-dawn absorption history.** The paper has no global-signal section and makes no quantitative cosmic-dawn claim. The conclusions name the approximations that limit it (M1 closure, reduced speed of light, f_heat = 1, unconverged star formation at z ≳ 10) and the simulations a calibration would need.
 - **Helium detection forecast.** The paper makes none. Spina et al.'s forecast is attributed to their signal model, and the conclusions name instrument and foreground modelling of the gas-cell maps as the route to a forecast.
-- **Absolute helium brightness with recombination radiation.** The conclusions state that the He II Lyα background omits He III recombination photons. Appendix C bounds the dense-gas part: full coupling of the dense gas alone raises the z = 4 mean by 22 per cent. The conclusions name this as future work.
+- **Absolute helium brightness with recombination radiation.** The conclusions state that the He II Lyα background omits He III recombination photons. Appendix D bounds the dense-gas part: full coupling of the dense gas alone raises the z = 4 mean by 22 per cent. The conclusions name this as future work.
 
 ## Worth doing with the submission
 
@@ -141,7 +141,7 @@ We went through all 44 changes of the submission patch against the manuscript. M
 - **MFP cap and periodic box (item 8).** Percentiles that reach the cap are lower limits. At z = 3.44, 21 per cent of the He rays are longer than half the box (250 cMpc), so the upper tail there is only indicative. Our own check confirms that the medians are unaffected.
 - **Reduced speed of light (item 9).** ĉ = 0.2c on both sides of the restart (RSLAFactor in both runs).
 - **f_esc and the imprint (item 10).** The 10 per cent share is stated as depending on the He II Lyman-band model. The effect of f_esc on it is not measured.
-- **Metallicity (item 11).** The hydrogen claim is narrowed to the mean signal. The whole-box rerun is finished, and every variant is now computed over all gas cells of each full snapshot. Appendix B describes this method, and its figure and numbers come from the rerun (see the sub-volume point above). The fiducial wording in Section 2.2 and the conclusion needed no change.
+- **Metallicity (item 11).** The hydrogen claim is narrowed to the mean signal. The whole-box rerun is finished, and every variant is now computed over all gas cells of each full snapshot. Appendix C describes this method, and its figure and numbers come from the rerun (see the sub-volume point above). The fiducial wording in Section 2.2 and the conclusion needed no change.
 - **Items 12, 13, 16, 17, 20–23.**
   - He fractions: the renders are named for the ionization-field statistics only.
   - The 1280³ grid is named for the power-spectrum size estimate only.
@@ -168,6 +168,6 @@ We went through all 44 changes of the submission patch against the manuscript. M
 The manuscript was checked again against the first final audit, the second internal audit, the second review and the submission audit. Four points we had reported as done were not, or not completely, in the text. They are now fixed.
 - **Sign flip and MFP median (§3.5.2).** The sentence with the corrected ratios had been lost in a later rewrite. It is restored: "These sizes are 0.75 and 0.64 times the MFP median of 4.1 and 5.0 cMpc", followed by the note that the MFP value at z = 4.75 is interpolated. The conclusions' statement that the early sign flip lies below the MFP median is again supported in the body.
 - **Topology wording.** Two sentences in the hydrogen bispectrum text still used "topological inversion". They now say that the 21 cm bispectrum changes sign over a similar range of ionized fractions as the x_HI bispectrum, and that both fields change from negative to positive as reionization completes.
-- **Appendix C.1.** The full-saturation numbers (35 and 22 per cent) had been inserted in the middle of the argument. The paragraph now gives the measured factors (0.76, 0.74, 0.69), then the near-linear scaling with the He II density, then the full-saturation bound. "(1 − T_γ/T_S) → 1" and "no stronger coupling per ion" are removed.
+- **Appendix D.1.** The full-saturation numbers (35 and 22 per cent) had been inserted in the middle of the argument. The paragraph now gives the measured factors (0.76, 0.74, 0.69), then the near-linear scaling with the He II density, then the full-saturation bound. "(1 − T_γ/T_S) → 1" and "no stronger coupling per ion" are removed.
 - **Figure 12 caption.** The error bars are described as computed: the mode-count noise scatter and half the change in radius between smoothing widths of 0.04 and 0.16 dex, added in quadrature. The open circles "likely" reflect the spacing of the ionized regions, as in the text.
 
