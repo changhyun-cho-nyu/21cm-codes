@@ -4,7 +4,7 @@ plot_saturation_appendix.py
 Figure of the appendix "The saturated limit of the 21 cm signal" (app:saturation, fig:saturation), drawn 2026-12-07.
 Ratio of the saturated 21 cm signal (T_S >> T_gamma) to the computed (production) signal against z:
   (a) mean dT_b, (b) Delta^2 at k = 0.1, 0.5, 1 h/cMpc.
-One line per quantity, points joined by straight lines (no smoothing): whole-box gas cells at z = 10.0, 8.9, 8.0
+Top axis: volume-weighted ionized fraction. One line per quantity, points joined by straight lines (no smoothing): whole-box gas cells at z = 10.0, 8.9, 8.0
 (full snapshots 48, 57, 66) and 640^3 grids at z < 8 (renders 220-364; the 640^3 z = 8.00 point is replaced by the
 gas cells).
 
@@ -43,6 +43,8 @@ GRID = np.array([[7.63, 1.055, 1.186, 1.121, 1.104],
 K0 = ("0.1", "0.5", "1")
 KCOL = {"0.1": "#2166ac", "0.5": "#6a3d9a", "1": "#b2182b"}
 LW = 1.8
+XBAR = (0.1, 0.3, 0.5, 0.7, 0.9)                 # top axis: <x_HII>_V (volume-weighted)
+XBAR_Z = (9.17, 7.63, 6.87, 6.35, 5.83)          # z of each label (CLAUDE.md; JALPHA_NOTES 10.8 table)
 
 
 def main():
@@ -67,6 +69,14 @@ def main():
         x.set_xlim(10.4, 5.3)
         x.tick_params(direction="in", top=True, right=True)
     b.set_xlabel(r"$z$")
+    a.tick_params(top=False)
+    top = a.twiny()
+    top.set_xlim(a.get_xlim())
+    top.set_xticks(XBAR_Z)
+    top.set_xticklabels([f"{x:.1f}" for x in XBAR])
+    top.minorticks_off()
+    top.tick_params(direction="in")
+    top.set_xlabel(r"$\bar{x}_{\rm H\,II}$")
     fig.tight_layout(h_pad=0.3)
     for ext in ("png", "pdf"):
         fig.savefig(os.path.join(outdir, f"saturation.{ext}"), dpi=200)
