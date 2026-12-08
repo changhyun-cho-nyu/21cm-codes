@@ -1119,3 +1119,65 @@ From the whole-box density-bin sums (`dens_He_Ly/dens_He_{116,136,158}.csv`, rea
   - `21cm_manuscript/diff.pdf`: latexdiff `--flatten --math-markup=coarse` of 1d0c597 (the version sent on 2026-12-01) against the committed tex (ba47818); figures are not marked. Rebuilt 2026-12-07 evening (38 pages, no errors or undefined references); the first build (12:37) lacked the §10.11 edits.
   - Lumina vs 21cmFAST saturation plot (`/orcd/data/mvogelsb/004/chcho/sat21cmfast/sat_compare.{png,pdf}`): for context only, not in the paper. Its Lumina curve uses 640³ at z ≥ 8.9, not the gas cells of App. B.
   - Message to the collaborators drafted (short, non-confrontational): every audit and review point addressed, App. B added and checked, diff and the 21cmFAST plot attached, asks whether anything should block submission.
+
+### 10.12 Gas temperature, the collaborator's "wrong above z > 7" challenge, and the whole-box H I temperature scan (2026-12-07/08)
+**Context.** The collaborator considers Lumina's gas temperature unreliable (f_heat = 1, the Jeans pressure floor, the 5 K floor) and asked whether, since the signal is not saturated above z ≈ 7, "all 21 cm results above z = 7 are wrong because of the X-ray treatment and the numerical heating". The global signal and the no-X appendix were already removed for the same reason. The user wants to keep the z > 7 results without new work, and wants persuasion, not a logical fight. Arguments of the form "T could be off by ×2–3 but T_b barely changes" are not accepted (user). The collaborator dislikes being corrected: open by agreeing.
+
+**Saturation-comparison plot (sent with the submission email, not in the paper).** `semi_analytic/plot_sat_compare.py`: the Lumina-matched 21cmFAST curve is no longer drawn (`NOT_DRAWN`, still in the csv); Lumina uses the whole-box gas cells at z = 10.0 / 8.9 / 8.0 (as App. B; typed-in `GAS` dict: mean 1.5093 / 1.1723 / 1.0856, Δ²(k = 0.1) 0.2770 / 0.8035 / 1.3540) and 640³ below z = 8; renders 177 and 203 not drawn. Local output `semi_analytic/sat_compare.{png,pdf,csv}`; the ORCD copy in `sat21cmfast/` is still the older version. Email sentence: "In both Lumina and the fiducial 21cmFAST model, the signal is not saturated until z ≲ 7."
+
+**21cmFAST runs, saturation (sat/prod, mean / Δ²(k = 0.1); `sat_compare.csv`):**
+
+| z | 10^39.5 | 10^40.5 (Park+19 fiducial) | 10^41.5 | Lumina |
+|---|---|---|---|---|
+| 10.0 | absorption | absorption / 0.03 | 1.18 / 2.77 | 1.51 / 0.28 |
+| 8.9 | absorption | 1.54 / 5.66 | 1.06 / 1.23 | 1.17 / 0.80 |
+| 8.0 | absorption | 1.14 / 1.42 | 1.03 / 1.07 | 1.09 / 1.35 |
+| 7.2 | 2.26 / 5.56 | 1.05 / 1.11 | 1.02 / 1.03 | — |
+| 6.9 | 1.60 / 2.60 | 1.04 / 1.07 | 1.01 / 1.03 | 1.035 / 1.085 (640³) |
+
+10^39.5 at z = 7.63 (11.9) is a zero crossing: never quote. Park+19 models reionize earlier than Lumina (x̄ 0.14 vs 0.05 at z = 10): compare at fixed z only loosely.
+
+**T_eff = T_γ/(1 − ⟨δT_b(T_S = T_K)⟩/⟨δT_b,sat⟩) = H I-weighted ⟨1/T_K⟩⁻¹** (`semi_analytic/plot_T_compare.py` → `semi_analytic/T_compare.{png,pdf,csv}`; draft, not sent): Lumina gas cells 112 / 270 / 532 K at z = 10.0 / 8.9 / 8.0 (640³ maps biased high: 189 / 405 / 767 K); 21cmFAST 10^40.5: 27 / 83 / 232 K; 10^41.5: 366 / 1360 / 4076 K; 10^39.5: 5 / 8 / 18 K. Lumina lies between 10^40.5 and 10^41.5 at every gas-cell z. Lumina's own 0.5–2 keV L_X/SFR is 10^40.55 (40.58 / 40.55 / 40.45 at z = 10 / 8 / 6, `run_21cmfast_sat.py` l. 46), i.e. the Park+19 fiducial; the extra heating is from f_heat = 1 and probably the < 0.5 keV injection (25 % of the HMXB, 92 % of the hot-ISM energy), which 21cmFAST's E_0 = 500 eV removes (not tested).
+
+**Sub-volume temperatures (64 cubes, `xray/plot_T_lumina_cells.py` → `xray/data/T_lumina_cells.{png,pdf}`, from `xray/data/T_evolution_noX.csv`, lumina_X rows; non-SF, x_HII < 10⁻³, H I-weighted ⟨1/T⟩⁻¹) at z = 15.0 / 11.9 / 10.0 / 8.9 / 8.0:** all neutral IGM 13 / 25 / 110 / 255 / 479 K; voids (1+δ < 1) 7 / 14 / 70 / 181 / 365 K; 1+δ = 1–2 41 / 66 / 161 / 308 / 536 K; T_γ 46 / 35 / 30 / 27 / 25 K. Adiabatic T at mean density 2.7255 (1+z)²/125.8 = 2.6 K at z = 10 (below the floor).
+
+**Whole-box H I temperature scan (new, user "MAKE IT", 2026-12-07).** `T_cells_H.py` (+ `run_T_cells_H.sh`; commit 1929f55): reads every gas cell of a full snapshot (no coordinates, no J, no T_S solve); T as `prep_cells`; star-forming cells x_HII = 0 (as the renders); weight m(1 − x_HII); classes all, nonSF, SF, nIGM (non-SF, x_HII < 10⁻³), d<1, d1-2, d2-10, d>10 (non-SF, any x_HII, 1+δ = ρ/ρ̄); per class n, Σw, ΣwT, Σw/T and a 0.01-dex log T histogram (percentiles). Mock test: sums exact to 4×10⁻¹⁶, percentiles ≤ 0.9 % (one bin 2.3 %); independent review found no bugs. Timing job 32147217 (1.68 µs per cell). **Production job 32147613** (snapshots 66 74 80 86 92 97 102 106 × 48 tasks = 384, all COMPLETED); **merge job 32272978** (2026-12-08 15:29 EST): every snapshot all cells (2.135–2.153×10¹¹), gas volume / box³ = 1.000000, no H I outside the histogram, .err empty. Output `/orcd/data/mvogelsb/004/chcho/T_cells_H/Tcells_NNN.csv` (+ 384 task .npz), local copy `xray/data/T_cells_H/`; figure `plot_T_cells_H.py` → `xray/data/T_cells_H/T_cells_H.{png,pdf}` (draft, not in the paper).
+
+| z | 8.00 | 7.46 | 6.99 | 6.63 | 6.29 | 5.99 | 5.73 | 5.50 |
+|---|---|---|---|---|---|---|---|---|
+| all ⟨1/T⟩⁻¹ [K] | 535 | 794 | 1133 | 1502 | 2007 | 2648 | 3509 | 5053 |
+| non-SF | 533 | 790 | 1126 | 1488 | 1976 | 2574 | 3302 | 4373 |
+| neutral IGM (nIGM) | 474 | 683 | 947 | 1224 | 1587 | 2015 | 2482 | 3001 |
+| d<1 (any x_HII) | 386 | 588 | 856 | 1149 | 1545 | 2028 | 2565 | 3166 |
+| d1-2 | 584 | 838 | 1166 | 1515 | 1974 | 2495 | 3072 | 3726 |
+| SF share of H I | 0.003 | 0.005 | 0.007 | 0.011 | 0.018 | 0.034 | 0.075 | 0.185 |
+| T_γ / T (all) | 0.046 | 0.029 | 0.019 | 0.014 | 0.010 | 0.007 | 0.005 | 0.0035 |
+
+- Checks: z = 8 all 535 K vs App. B whole-box T_eff 532 K (0.6 %); nIGM 474 K vs the 64-cube 479 K (1 %): the cube temperatures are confirmed. T_γ/T = 4.6 % at z = 8 matches the finite-T_K part (5.0 %) of App. B's 9 % mean excess (the rest is Lyα coupling).
+- d<1 here includes partly ionized gas; the cube "voids" were x_HII < 10⁻³ only: do not compare 386 K with 365 K.
+- Star-forming cells carry the effective-EOS T (≈ 1.4–1.6×10⁴ K harmonic): quote nonSF next to all.
+- **Not run (offered 2026-12-08, user "not now"):** the same scan at z ≥ 8.9 (snapshots 57, 48, and 36, 24) for one whole-box curve z = 15–5.5, ~100 task-hours per snapshot.
+
+**Evidence used in the reply (all measured or published):**
+- Floors: the voids sit at the 5 K floor at z = 15 (7 K), 14 K at z = 11.9, then 70 K (z = 10) and 365 K (z = 8) while adiabatic cooling alone would lower them by a further ×2.1 / ×3.2. So the floors stop setting the temperature at z ≲ 11. This alone does not show that X-rays (not numerical heating) warm the voids; only the Lumina-50 pair does (no-X voids stay at the floor, 6–8 K at z = 12–10; with X 12–13 K at z = 12, 67–72 K at z = 10; `xray/NOTES.md` l. 181). The user asked not to use Lumina-50 in the message. Compression/shock heating (1+δ = 1–2 at 55–64 K at z = 12–10 without X) cannot be separated into physical and numerical (Jeans-floor test, xray/NOTES.md): keep it out unless asked.
+- A propagated floor offset decays as (1+z)² (14 K at z = 11.9 → ≤ 10 K at z = 10, ≤ 7 K at z = 8); the user judged this argument weak and dropped it. The Jeans floor's possible dynamical (density) memory was never measured.
+- HERA 2022 (arXiv:2108.07282, ApJ 924, 51; **not in the bib**): L_X(< 2 keV)/SFR = 10^40.2–10^41.9 at 68 % if the CMB dominates the z ≈ 8 radio background; neutral-IGM T_S at z ≈ 8 = 27–630 K (68 %), 2.3–640 K (95 %); IGM heated above adiabatic by z ≈ 8. HERA 2023 (arXiv:2210.04912, `HERA2023`): 99 % interval excludes the local L_X–SFR relation; heated by z = 10.4. HERA Phase II (`HERA2026`, arXiv:2511.21289): power-spectrum limits only. Abstracts read only.
+- Lumina's effective T_S at z = 8 from the App. B mean ratio: T_γ/(1 − 1/R) = 24.5/(1 − 1/1.0856) ≈ 310 K (approximate: optical-depth factor), inside HERA's 27–630 K.
+- Park+19 (arXiv:1809.08995, MNRAS 484, 933): L_X(< 2 keV)/SFR = ∫_{E_0}^{2 keV} (Eq. 8), fiducial 10^40.5 (Fragos+13 HMXB SED, Das+17 attenuation), MCMC prior 10^38–10^42 (Table 1); 10^39.5 and 10^41.5 are our ±1 dex choices, not published models. Our 21cmFAST runs use the same definition (E_0 = 500 eV), so they sit on HERA's scale. HERA probably left E_0 free (not checked).
+- Unsaturated above z ≈ 7 is generic: our 21cmFAST table above; Schaeffer, Giri & Schneider 2024 (arXiv:2404.08042, PRD 110, 023543): saturated T_S "may lead to significant errors in the 21cm clustering signal over the full reionization period"; Fialkov, Barkana & Visbal 2014 (Nature, arXiv:1402.0940): hard X-ray-binary spectra delay the heating. Abstracts only.
+- The paper already says (local tex, ba47818): l. 269 (Sec. 2.4) names f_heat = 1, the Jeans floor and the 5 K minimum and treats z ≳ 9 timing and amplitudes as qualitative; l. 1246 (Sec. 4.3) "large-volume reference model rather than … a prediction" (argued from star formation and quasars); l. 1275 (Sec. 4.5) timing not predicted; l. 1352 (conclusion) saturated at z ≲ 7, z ≈ 8 depends on the X-ray heating efficiency, cold-gas hydrodynamics listed as a limitation; l. 1708 (App. B) lower f_heat would move the signal further from saturation. The paper never says "hot heating model"; f_heat = 1 "maximizes the heating" (Sec. 4.4, App. B). Section numbers checked against the `\begin{comment}` blocks.
+
+**Last Slack draft (2026-12-08; what the user finally sent is not recorded here):**
+> The 21 cm signal above z ≈ 7 is not saturated, so it depends on the gas temperature. I think the question comes down to whether Lumina's temperature is reasonable. I'm not saying it is accurate, but Lumina can still serve as one heating model:
+> • The floors only matter for the coldest gas, at z ≳ 11. In Lumina's gas cells the voids sit at the 5 K floor at z = 15. They warm to 70 K at z = 10 and 365 K at z = 8. By then the floors no longer set their temperature.
+> • f_heat = 1 does overheat the gas per absorbed X-ray, so Lumina is at the hot end. Its gas temperature lies between the fiducial 21cmFAST model (Park+19, L_X/SFR = 10^40.5) and one at 10^41.5, inside the HERA range (10^40.2–10^41.9, 68%). At z ≈ 8 its effective T_S is ≈ 310 K, inside HERA's 27–630 K.
+> • We've tried to be careful about this in the paper. It names f_heat = 1 and the floors as limitations (Secs. 2.4, 4.4), treats z ≳ 9 as qualitative, presents Lumina as a reference model (Sec. 4.3), and App. B shows how far from saturation the signal is at each z.
+>
+> If a specific sentence claims more than that, tell me which one and I'll fix it.
+
+Caveats if pushed: 70 / 365 K are 64-cube values (whole-box nIGM at z = 8 agrees to 1 %); Sec. 4.4 names f_heat, not the floors (floors: Sec. 2.4 and the conclusion); HERA ranges come from 21cmFAST-type inference with a CMB radio background; the L_X equivalence is by temperature, not by L_X. Optional offer if he still pushes (user's call, not proposed to him): one sentence "With f_heat = 1, Lumina lies at the hot end of the heating allowed by HERA" (needs the HERA 2022 citation).
+
+**Other answers this session (for reuse):**
+- 21cmFAST setup: v4.3.2, job 31568465, Park+19 template, 500 cMpc box, HII_DIM 256 (1.95 cMpc), DIM 768, seed 12345, Hirata 2006 S̃_α and T_c, X-ray Lyα included, Lyα and CMB heating off, E_0 = 500 eV.
+- Recombination time: t_rec = 1/(C α(T) n_e) ≈ 0.93 Gyr (C/3)⁻¹ (T/2×10⁴ K)^0.7 ((1+z)/7)⁻³, n_e ≈ 1.08 x_e n_H ∝ x_e (1+δ)(1+z)³.
+- Thresholds: z ≲ 7 saturated (physics); z ≥ 8 gas cells (method); z ≳ 9 heating-dependent features (paper); z ≳ 11 floors matter.
