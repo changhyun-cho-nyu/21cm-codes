@@ -95,7 +95,7 @@ Test runs: `run_Jalpha_test.sh` (snapshots 156, 300, 406, 500). Checks: `check_*
 4. **Open (the user decides):**
    - **Before arXiv:** strip the comment lines and `\begin{comment}` blocks; co-author sign-off on the changes since 2026-12-01; optional leftovers and the user's figure points listed in JALPHA_NOTES §10.10 (undefined "UVB"/"RT" panel labels, clipped H kurtosis, He x̄ labels).
    - Analyses never run and not declined (synthetic-field size validation, bispectrum and VID-moment errors, He VID/BS with density cuts, low-z hybrid tests, amplitude comparison at matched k): close them in RESPONSE.md or run them (JALPHA_NOTES §10.11). The AI-statement scope is for the authors to confirm.
-   - Deleting the 32 scan task files in `igm_cells_136/` (230 GB; the checks are done).
+   - **Gas-cell scan task files (`scan_*` in `cell_test*/`, `cell_test_H_*/`, `igm_cells_136/`, 5.4 TB): keep until the paper is accepted (user, 2026-12-08)**; the whole-box scripts and any new cell-level check need them. Superseded outputs (509 GB) removed 2026-12-08 (JALPHA_NOTES §10.13); `xray/`, `opacity_res/`, `corrupted_files_do_not_use/` kept (user).
    - Cube-based results never redone on the whole box: `compare_TX_lumina.py`, `void_heating_test.py` (the 1.17 K void excess at z = 15), `decompose_cells_H.py`, `check_cells_HeIII.py`, the resolution ladders. Moot for the paper unless the global section returns.
    - Questions for the Lumina team: midpoint 7.13 (mass-weighted), 32 vs 28 full snapshots, the +0.42% gas excess over Ω_b ρ_crit, the cells/render mass deficit 0.99997 at 139/144/150, the cause of the non-X void excess.
    - Not started: detectability, a bound on the star-forming-gas convention, Γ_eff split by x_HeIII class, the low-level He III in voids.
