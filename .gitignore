@@ -3,3 +3,6 @@ __pycache__/
 bin/
 logs/
 .DS_Store
+
+# J_alpha slides and their build scripts (not committed)
+21cm_manuscript/slides/
