@@ -180,7 +180,8 @@ static double H_cgs(double z) { return H_0_CGS * sqrt(OMEGA_M * pow(1 + z, 3) + 
 
 /* ------------------------------------------------------------------ fields */
 typedef struct { int snap; double z; float *nHI, *nHeI; } Field;
-static int Nk = 0, FACTOR = 1, SF_MASK = -1;   /* sf_mask of the opacity files (-1 = not yet read) */
+static int Nk = 0, SF_MASK = -1;               /* sf_mask of the opacity files (-1 = not yet read) */
+static double FACTOR = 1.0;                    /* render N / absorber-grid N: 2 for 320^3, 0.5 for 1280^3 */
 static double BOX = 0.0;
 
 static int read_attr_d(hid_t f, const char *n, double *v) {
@@ -213,7 +214,12 @@ static void load_field(const char *dir, Field *F) {
     if (read_attr_d(f, "BoxSize_cMpc", &box) || read_attr_d(f, "factor", &fac)) {
         fprintf(stderr, "ERROR: %s lacks BoxSize_cMpc/factor\n", path); exit(1);
     }
-    BOX = box; FACTOR = (int)lround(fac);
+    if (!(fac > 0)) { fprintf(stderr, "ERROR: %s has factor = %g\n", path, fac); exit(1); }
+    static int factor_set = 0;
+    if (factor_set && fac != FACTOR) {
+        fprintf(stderr, "ERROR: %s has factor = %.17g, other opacity files %.17g\n", path, fac, FACTOR); exit(1);
+    }
+    BOX = box; FACTOR = fac; factor_set = 1;
     double sfm = 0.0;                                    /* files written before the option: unmasked */
     read_attr_d(f, "sf_mask", &sfm);
     if (SF_MASK >= 0 && (int)sfm != SF_MASK) {
@@ -410,6 +416,12 @@ int main(int argc, char **argv) {
 
     /* --------------------------------------------------- transmission mode */
     double z_max2 = (1.0 + z_obs) * (1.0 - 1.0 / 9.0) / (1.0 - 1.0 / 4.0) - 1.0;   /* Ly-beta horizon */
+#ifdef FROZEN_FIELD
+    /* test mode: the absorbers of the target snapshot at every radius (frozen in time); the photon energy still
+       follows the light cone, E(r) = E_n (1+z(r))/(1+z_obs), and the (1+z)^2 of the proper densities too */
+    printf("FROZEN_FIELD: the absorber field of snapshot %03d is used at every radius (no light-cone evolution of the gas)\n", snap);
+    z_first = z_max2;
+#endif
     if (z_max2 > z_first) z_max2 = z_first;
     build_lightcone(z_obs, z_max2 + 1e-6);
     double R_max = rt[NZT - 1];
@@ -428,6 +440,9 @@ int main(int argc, char **argv) {
         else if (zs[i] > z_max2 + 1e-9 && (beyond < 0 || zs[i] < zs[beyond])) beyond = i;  /* nearest beyond the far end */
     }
     if (beyond >= 0) cand[nc++] = beyond;
+#ifdef FROZEN_FIELD
+    nc = 1; cand[0] = snap;
+#endif
     for (int a = 1; a < nc; a++) {                                    /* order by redshift, high z first */
         int t = cand[a], b = a - 1;
         while (b >= 0 && zs[cand[b]] < zs[t]) { cand[b + 1] = cand[b]; b--; }
@@ -570,6 +585,12 @@ int main(int argc, char **argv) {
     write_d(fo, "LLS_FN_B1", LLS_FN_B1); write_d(fo, "LLS_FN_B2", LLS_FN_B2); write_d(fo, "LLS_FN_B3", LLS_FN_B3);
     write_d(fo, "LLS_FN_LOGN1", LLS_FN_LOGN1); write_d(fo, "LLS_FN_LOGN2", LLS_FN_LOGN2);
     write_d(fo, "sf_mask", SF_MASK > 0 ? 1.0 : 0.0);
+    write_d(fo, "absorber_N", Nk);    write_d(fo, "factor", FACTOR);
+#ifdef FROZEN_FIELD
+    write_d(fo, "frozen_field", 1.0);
+#else
+    write_d(fo, "frozen_field", 0.0);
+#endif
     H5Fclose(fo);
     printf("wrote %s\n", out);
     return 0;
