@@ -57,6 +57,11 @@ X_H = 0.76
 Y_HE = 0.24 / (4.0 * 0.76)
 M_P = 1.67262192e-24
 SIG_HI_408, SIG_HEI_408 = 2.885e-19, 3.040e-18      # Verner+96 at 40.8 eV [cm^2]
+# density diagnostic: Lumina (MRT_TRANSPARENT_EOS, RT_gpu_thermochemistry.cu) skips the thermochemistry, hence the
+# photon absorption, of every cell with physical density > PhysDensThresh, star-forming or not; B uses SFR > 0. The
+# task histograms the non-star-forming cells' absorbers in log10 n_H (physical cm^-3) and records the lowest n_H of
+# any star-forming cell (= the threshold: no MODIFIED_EOS, so star formation uses the same PhysDensThresh)
+DIAG_EDGES = np.linspace(-8.0, 4.0, 1201)          # 0.01 dex
 FIELDS = ("Coordinates", "Masses", "Density", "HII_Fraction", "HeII_Fraction", "HeIII_Fraction", "StarFormationRate")
 
 
@@ -96,7 +101,7 @@ def task_range(n, ntask, task):
 
 def cell_absorbers(S, i0, i1, n_unit):
     """rows i0:i1 -> positions, comoving n contributions of one pixel (n_unit = (g per code mass) / (m_p V_pix)),
-    the star-forming flag, and V (code units) for the cell-size check"""
+    the star-forming flag, V (code units) for the cell-size check, and the fields read"""
     F = {k: S.read(k, i0, i1) for k in FIELDS}
     sf = F["StarFormationRate"] > 0
     nH = X_H * F["Masses"] * n_unit
@@ -152,6 +157,11 @@ def cmd_task(a):
     G_hi, G_hei = np.zeros(N_hi**3), np.zeros(N_hi**3)
     G_sf = np.zeros(N_lo**3)
     tot = dict(hi=0.0, hei=0.0, hsf=0.0, nsf=0, vbig=0.0, hibig=0.0, vtot=0.0)
+    nb = len(DIAG_EDGES) + 1                        # bin b: edges[b-1] < log n_H <= edges[b]; 0 and nb-1 open
+    D_hi, D_hei, D_n, D_nsf = np.zeros(nb), np.zeros(nb), np.zeros(nb), np.zeros(nb)
+    nH_phys_fac = X_H * S.unit("UnitMass_in_g", -1.0) * S.h**2 / S.unit("UnitLength_in_cm", -1.0)**3 \
+        * (1.0 + S.z)**3 / M_P                      # code density -> physical n_H [cm^-3]
+    sf_nH_min, sf_nH_max = np.inf, 0.0
     vpix_code = (S.box / N_hi)**3
     lmax = 0.0
     ncell = 0
@@ -165,12 +175,25 @@ def cmd_task(a):
                   f"..{F['HII_Fraction'][sf].max():.6g}, f_HeII {F['HeII_Fraction'][sf].min():.3g}.."
                   f"{F['HeII_Fraction'][sf].max():.3g}, f_HeIII {F['HeIII_Fraction'][sf].min():.6g}.."
                   f"{F['HeIII_Fraction'][sf].max():.6g} (y = {Y_HE:.6f}); set to N_HI = N_HeI = 0 here", flush=True)
+        F_rho = F["Density"]
         del F
         i, j, k = render_index(pos, S.box, N_hi, order)
         deposit((G_hi, G_hei), (i * N_hi + j) * N_hi + k, (hi, hei))
         if sf.any():
             il, jl, kl = i[sf] // 2, j[sf] // 2, k[sf] // 2
             deposit((G_sf,), (il * N_lo + jl) * N_lo + kl, (hsf[sf],))
+        lnH = np.log10(F_rho * nH_phys_fac)
+        b = np.searchsorted(DIAG_EDGES, lnH)
+        ns = ~sf
+        bns = b[ns]
+        D_hi += np.bincount(bns, weights=hi[ns], minlength=nb)
+        D_hei += np.bincount(bns, weights=hei[ns], minlength=nb)
+        D_n += np.bincount(bns, minlength=nb)
+        del bns
+        if sf.any():
+            D_nsf += np.bincount(b[sf], minlength=nb)
+            sf_nH_min = min(sf_nH_min, float(10 ** lnH[sf].min()))
+            sf_nH_max = max(sf_nH_max, float(10 ** lnH[sf].max()))
         big = V > vpix_code
         tot["hi"] += hi.sum(); tot["hei"] += hei.sum(); tot["hsf"] += hsf.sum(); tot["nsf"] += int(sf.sum())
         tot["vbig"] += V[big].sum(); tot["hibig"] += hi[big].sum(); tot["vtot"] += V.sum()
@@ -184,6 +207,9 @@ def cmd_task(a):
     print(f"  cell size check: largest cell (V^1/3) {lmax / pix:.3f} pixel; cells larger than a pixel hold "
           f"{100 * tot['vbig'] / tot['vtot']:.3f}% of the volume and {100 * tot['hibig'] / max(tot['hi'], 1e-300):.3f}% "
           f"of the non-star-forming H I (in this task)", flush=True)
+    print(f"  star-forming cells: physical n_H {sf_nH_min:.5g} .. {sf_nH_max:.4g} cm^-3; non-star-forming cells above "
+          f"the lowest: {int(D_n[np.searchsorted(DIAG_EDGES, np.log10(sf_nH_min)):].sum()) if sf_nH_min < np.inf else 0:,} "
+          f"(0.01 dex bins, from the bin that holds it)", flush=True)
     rate = (time.time() - t0) / max(ncell, 1)
     if a.max_rows:
         if ncell > n1:
@@ -196,6 +222,10 @@ def cmd_task(a):
         for name, G, N in (("n_HI", G_hi, N_hi), ("n_HeI", G_hei, N_hi), ("nH_SF", G_sf, N_lo)):
             fo.create_dataset(name, data=G.reshape(N, N, N).astype(np.float32), chunks=(min(16, N), N, N))
             fo[name].attrs["sum64"] = float(G.sum())
+        for name, D in (("diag_hi", D_hi), ("diag_hei", D_hei), ("diag_n_nonsf", D_n), ("diag_n_sf", D_nsf)):
+            fo.create_dataset(name, data=D)
+        fo["diag_edges"] = DIAG_EDGES
+        fo.attrs.update({"sf_nH_min": sf_nH_min, "sf_nH_max": sf_nH_max})
         fo.attrs.update({"tot_hi": tot["hi"], "tot_hei": tot["hei"], "tot_hsf": tot["hsf"], "n_sf": tot["nsf"],
                          "ncell": ncell, "rows": np.array([r0, r1]), "ntask": a.ntask, "task": a.task, "snap": a.snap,
                          "render": a.render, "z": S.z, "N_hi": N_hi, "N_lo": N_lo, "order": np.array(order),
@@ -278,6 +308,45 @@ def write_opacity(path, hi, hei, z, box_cmpc, factor, variant, extra):
         fo.attrs.update(extra)
     os.replace(path + ".part", path)
     print(f"  wrote {path}", flush=True)
+
+
+def diag_report(tf, T):
+    """non-star-forming cells above Lumina's transparency threshold (= the lowest n_H of any star-forming cell): their
+    share of B's absorbers, bracketed by the 0.01 dex bin that holds the threshold"""
+    if any("sf_nH_min" not in t for t in T):
+        print("density diagnostic: not in every task file (written before it was added): skipped")
+        return
+    D = {k: 0.0 for k in ("diag_hi", "diag_hei", "diag_n_nonsf", "diag_n_sf")}
+    for f in tf:
+        with h5py.File(f, "r") as h:
+            if not np.array_equal(h["diag_edges"][()], DIAG_EDGES):
+                print(f"density diagnostic: {f} has other bins: skipped")
+                return
+            for k in D:
+                D[k] = D[k] + h[k][()]
+    thr = min(float(t["sf_nH_min"]) for t in T)
+    top = max(float(t["sf_nH_max"]) for t in T)
+    kap = SIG_HI_408 * D["diag_hi"] + SIG_HEI_408 * D["diag_hei"]
+    bt = int(np.searchsorted(DIAG_EDGES, np.log10(thr)))      # the bin holding the threshold
+    print(f"transparency threshold (MRT_TRANSPARENT_EOS: n > PhysDensThresh; the lowest n_H of a star-forming cell): "
+          f"n_H = {thr:.5g} cm^-3 (star-forming cells up to {top:.4g})")
+    nsf = D["diag_n_sf"]
+    be = int(np.searchsorted(DIAG_EDGES, np.log10(thr) + 0.05))
+    print(f"  star-forming cells in the bins up to 0.05 dex above it: {100 * nsf[bt:be + 1].sum() / nsf.sum():.2f}% of "
+          f"{int(nsf.sum()):,}")
+    c = np.cumsum(nsf) / nsf.sum()                  # the minimum rests on one cell: low quantiles as a cross-check
+    for q in (1e-6, 1e-4, 1e-2):
+        b = min(int(np.searchsorted(c, q)), len(DIAG_EDGES) - 1)
+        print(f"  star-forming n_H quantile {q:g}: <= {10 ** DIAG_EDGES[b]:.4g} cm^-3 (bin upper edge)")
+    for nm, w in (("cells", D["diag_n_nonsf"]), ("H I", D["diag_hi"]), ("He I", D["diag_hei"]), ("kappa(40.8 eV)", kap)):
+        lo, hi_ = w[bt + 1:].sum() / w.sum(), w[bt:].sum() / w.sum()
+        print(f"  non-star-forming {nm:>14} above the threshold: {100 * lo:.4g}% .. {100 * hi_:.4g}% of B's "
+              f"(without / with the threshold's bin)")
+    for x in (0.3, 1.0, 3.0):                                # absorbers above x times the threshold
+        b = int(np.searchsorted(DIAG_EDGES, np.log10(x * thr)))
+        print(f"    above {x:g} x threshold: kappa share {100 * kap[b + 1:].sum() / kap.sum():.4g}% .. "
+              f"{100 * kap[b:].sum() / kap.sum():.4g}%, cells {int(D['diag_n_nonsf'][b + 1:].sum()):,} .. "
+              f"{int(D['diag_n_nonsf'][b:].sum()):,}")
 
 
 def means(hi, hei):
@@ -409,6 +478,7 @@ def cmd_merge(a):
                   extra)
     del hiA, heiA
     write_opacity(outs["B"], hiB, heiB, z_r, box_cmpc, N_lo / N_hi, "cells, star-forming cells only transparent", extra)
+    diag_report(tf, T)                               # after the files: it can only print
     print("done")
 
 
