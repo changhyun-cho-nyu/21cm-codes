@@ -30,12 +30,16 @@
 BAND=${BAND:-He}
 TR_TAG=${TR_TAG-tr_sfmask}
 
-OUT=/orcd/data/mvogelsb/004/chcho/SFR_eff                       # make_SFR_eff.py output
+# SFR_OUT, REN_A, REN_B override the inputs (2026-12-11, 1280^3 J test: SFR_eff_1280 and ren_1280; the codes read the
+# grid size from the input headers). Defaults = production. SFR_OUT reaches only the H stars code: bin/Jalpha_He reads
+# its SFR directories fixed at compile time (compute_Jalpha_He.c), so BAND=He still uses the production SFR_eff.
+# MIN_FREE_GB can be raised from the environment (a 1280^3 J file is ~8.4 GB).
+OUT=${SFR_OUT:-/orcd/data/mvogelsb/004/chcho/SFR_eff}          # make_SFR_eff.py output
 J=${J_OUT:-/orcd/data/mvogelsb/004/chcho/Jalpha}               # production output directory
-R=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL/Flagship_new/postprocessing/ren_640
-RB=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL/Flagship_below_z_4p75_new/postprocessing/ren_640
+R=${REN_A:-/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL/Flagship_new/postprocessing/ren_640}
+RB=${REN_B:-/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL/Flagship_below_z_4p75_new/postprocessing/ren_640}
 SED=agn_sed_full.hdf5                                           # in the repository
-MIN_FREE_GB=5                                                   # each output is ~1.1 GB (640^3 float32)
+MIN_FREE_GB=${MIN_FREE_GB:-5}                                   # each output is ~1.1 GB (640^3 float32)
 CONDA_ENV=jupyter_env      # has hdf5plugin: its filter plugins let the C codes read the compressed renders
 
 source ~/.bashrc
@@ -96,7 +100,9 @@ case $CODE in
     H) B=bin/Jalpha_H ;;  AGN_H) B=bin/Jalpha_AGN ;;  He) B=bin/Jalpha_He$TR ;;  AGN_He) B=bin/Jalpha_AGN$TR ;;
 esac
 [ -x "$B" ] || { echo "missing $B: run 'bash run_Jalpha_test.sh compile' first${TR:+ (with TRANS_DIR set and TR_TAG=$TR_TAG)}"; exit 1; }
-[ -f "$SED" ] && [ -d "$OUT/H/All" ] && [ -d "$OUT/He/StarFormationRate" ] || { echo "check SED and OUT paths"; exit 1; }
+case $BAND in H) SFR_SUB="$OUT/H/All" ;; *) SFR_SUB="$OUT/He/StarFormationRate" ;; esac   # only the band's own SFR_eff
+[ -f "$SED" ] && [ -d "$SFR_SUB" ] || { echo "check SED and OUT paths ($SFR_SUB)"; exit 1; }
+echo "inputs: SFR_eff $OUT, renders $R | $RB"
 mkdir -p "$J"
 FREE_GB=$(df --output=avail -BG "$J" | tail -1 | tr -dc '0-9')
 [ "$FREE_GB" -ge "$MIN_FREE_GB" ] || { echo "only ${FREE_GB} GB free on $J"; exit 1; }
