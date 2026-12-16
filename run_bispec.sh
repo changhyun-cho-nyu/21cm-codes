@@ -29,7 +29,21 @@
 # Memory: ~45 GB per 640^3 BiFFT call; the selftest also builds a float64 reference (~25 GB more).
 # NUM_TH: BiFFT threads (the old jobs used 1 to avoid FFTW/OpenMP crashes); raise --cpus-per-task with it.
 U=/orcd/data/mvogelsb/004/chcho
+R=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL
+RES=${RES:-640}                    # render grid of the x fields: 640 (production) or 1280 (ren_1280, 2026-12-16)
 OUT=${OUT:-$U/bispec_prod}
+# 1280^3 (x fields only): RES=1280 OUT=$U/bispec_1280 FIELD=xHI ... sbatch -p ou_mki --mem=360G run_bispec.sh
+#   (~320-340 GiB per BiFFT call: 40.1 GiB measured at 640^3 x 8; 148 B/pixel counted from the code = 289 GiB. 360G =
+#    368640 MiB fits every ou_mki node (377840-386000 MiB); 370G fits only 5 of 28. BiFFT's int pixel index holds up to
+#    2147483647 > 1280^3 = 2097152000, so 1280 is the largest grid it can take. Use a new, empty OUT: existing files
+#    are skipped whatever their grid)
+case $RES in 640|1280) ;; *) echo "RES must be 640 or 1280"; exit 1 ;; esac
+if [ "$RES" != 640 ]; then
+    [ "$(realpath -m "$OUT")" != "$(realpath -m "$U/bispec_prod")" ] || { echo "RES=$RES: set OUT to another directory than $U/bispec_prod"; exit 1; }
+    case ${FIELD:-} in H|He) echo "RES=$RES applies to the render x fields only, not FIELD=$FIELD"; exit 1 ;; esac
+    [ "${SELFTEST:-0}" != 1 ] || { echo "RES=$RES: the selftest builds its own field (--n), RES does not apply"; exit 1; }
+fi
+DIRS="--dir-a $R/Flagship_new/postprocessing/ren_$RES --dir-b $R/Flagship_below_z_4p75_new/postprocessing/ren_$RES"
 NUM_TH=${NUM_TH:-1}
 NTASK=${SLURM_ARRAY_TASK_COUNT:-1}
 
@@ -37,7 +51,7 @@ source ~/.bashrc
 conda activate jupyter_env
 set -eo pipefail
 cd "$SLURM_SUBMIT_DIR"
-echo "bispec task $SLURM_ARRAY_TASK_ID/$NTASK, $(date), commit $(git rev-parse --short HEAD), host $(hostname)"
+echo "bispec task $SLURM_ARRAY_TASK_ID/$NTASK, $(date), commit $(git rev-parse --short HEAD), host $(hostname), renders ren_$RES -> $OUT"
 if [ "${SELFTEST:-0}" = 1 ]; then
     python -u bispec_maps.py selftest --n 640 --k1 ${K1:-0.2} --num-th $NUM_TH
     python -u bispec_maps.py selftest --n 640 --k1 ${K1:-0.2} --theta 0.1 --num-th $NUM_TH
@@ -47,6 +61,6 @@ fi
 KARGS=""
 if [ "$CONFIG" = equi ]; then KARGS="--kfac ${KFAC:-1.1}"
 else : "${K1:?set K1 [h/cMpc]}"; KARGS="--k1 $K1"; [ "$CONFIG" = gen ] && KARGS="$KARGS --k2 ${K2:?set K2 for gen}"; fi
-python -u bispec_maps.py run --field $FIELD --config $CONFIG --snaps $SNAPS $KARGS --out $OUT \
+python -u bispec_maps.py run --field $FIELD --config $CONFIG --snaps $SNAPS $KARGS --out $OUT $DIRS \
     --task $SLURM_ARRAY_TASK_ID --ntask $NTASK --num-th $NUM_TH
 echo "done $(date)"

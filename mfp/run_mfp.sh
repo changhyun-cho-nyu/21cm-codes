@@ -27,7 +27,17 @@
 # 2026-05 runs used 32 threads.
 
 LINE=${LINE:?set LINE=H or LINE=He}
-OUT_ROOT=${OUT_ROOT:-/orcd/data/mvogelsb/004/chcho/mfp-bubbles-thesan/output}
+RES=${RES:-640}                    # render grid: 640 (production) or 1280 (ren_1280, 2026-12-16)
+DEF_ROOT=/orcd/data/mvogelsb/004/chcho/mfp-bubbles-thesan/output
+OUT_ROOT=${OUT_ROOT:-$DEF_ROOT}
+# 1280^3: RES=1280 OUT_ROOT=/orcd/data/mvogelsb/004/chcho/mfp_1280 LINE=H SNAPS_OVERRIDE="..." \
+#           sbatch --array=0-N --cpus-per-task=64 --mem=128G mfp/run_mfp.sh
+#   (Ngrid comes from the render header; ~60 GB: x, its float3 gradient, log T, log delta, mfp_avgs, 4 bytes each per
+#    pixel. Work ~16x the 640^3 run: 8x start pixels, 2x steps per ray, since the 1000 cMpc cap is 2560 pixels.
+#    Use a new, empty OUT_ROOT: existing files are skipped whatever their grid. mfp_avgs is 8.4 GB per snapshot and the
+#    program does not check its HDF5 writes: check df -h first. check_mfp_outputs.py reads ren_640 only)
+case $RES in 640|1280) ;; *) echo "RES must be 640 or 1280"; exit 1 ;; esac
+[ "$RES" = 640 ] || [ "$(realpath -m "$OUT_ROOT")" != "$(realpath -m "$DEF_ROOT")" ] || { echo "RES=$RES: set OUT_ROOT to another directory than $DEF_ROOT"; exit 1; }
 R=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL
 if [ "$LINE" = H ]; then
     SNAPS=(244 266 285 302 320 340 352 360)
@@ -53,7 +63,7 @@ export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-32}
 export HDF5_PLUGIN_PATH=$(python -c "import hdf5plugin; print(hdf5plugin.PLUGINS_PATH)")${HDF5_PLUGIN_PATH:+:$HDF5_PLUGIN_PATH}
 
 S=${SNAPS[$SLURM_ARRAY_TASK_ID]}
-if [ "$S" -le 428 ]; then REN=$R/Flagship_new/postprocessing/ren_640; else REN=$R/Flagship_below_z_4p75_new/postprocessing/ren_640; fi
+if [ "$S" -le 428 ]; then REN=$R/Flagship_new/postprocessing/ren_$RES; else REN=$R/Flagship_below_z_4p75_new/postprocessing/ren_$RES; fi
 mkdir -p "$OUT"
 F=$OUT/mfp_$(printf %03d $S).hdf5
 echo "MFP $LINE render $S ($REN) -> $F, $(date), commit $(git rev-parse --short HEAD), $OMP_NUM_THREADS threads"
