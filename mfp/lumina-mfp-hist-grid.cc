@@ -14,7 +14,13 @@
  *    the ray stops where the interpolated fraction crosses 0.5, as in the original;
  *  - 64-bit histogram counters (the 32-bit mfp_hist overflowed in the capped last bin at He snapshot 695: 2.19e9 rays);
  *  - read errors stop the program (they were silent; a missing file gave x = 0 everywhere);
- *  - no NumFiles header attribute (the renders are single files).
+ *  - no NumFiles header attribute (the renders are single files);
+ *  - optional checkpoint/restart (2026-12-16, for 1280^3 runs longer than the 7-day job limit), off unless
+ *    MFP_CKPT_DIR is set: the cell loop then runs one x-slab at a time (dynamic schedule, one row per chunk) and writes
+ *    <MFP_CKPT_DIR>/ckpt_NNN.hdf5 (finished slabs of mfp_avgs + the four histograms) when the wall time used passes
+ *    MFP_BUDGET_S (then exits with code 3) and every MFP_CKPT_EVERY_S seconds; a rerun with the same inputs resumes
+ *    from it. The cells and the integer histograms do not depend on the order, so the output is the same as one
+ *    uninterrupted run. HDF5 write errors stop the program (they were unchecked).
  * Build (ORCD): mpicxx -fopenmp -std=c++14 -O3 [-DLINE_HE] lumina-mfp-hist-grid.cc -o <exe> -lhdf5 -lz
  *
  * \brief   Master file containing all program functions.
@@ -34,6 +40,11 @@
 #include <time.h>     // Timing utilities
 #include <omp.h>      // OpenMP parallelism
 #include <hdf5.h>     // HDF5 read / write
+#include <cstdio>     // rename, remove
+#include <cstdlib>    // getenv
+#include <cerrno>     // errno
+#include <fcntl.h>    // open (fsync of the checkpoint)
+#include <unistd.h>   // fsync, access
 
 // Standard library usage
 using std::cout;
@@ -128,6 +139,20 @@ static double calculate_mfp_avg(const myint start_cell); // Calculate mean-free-
 static double calculate_mfp_LOS(myint start_cell, const int i_LOS); // Calculate mean-free-path of one direction in one cell (cell width units)
 static void write_data();                    // Write data to an output file
 
+// Checkpoint / restart (off unless MFP_CKPT_DIR is set)
+static const int EXIT_CHECKPOINTED = 3;      // exit code: stopped at the time budget after writing a checkpoint
+static string ckpt_dir;                      // MFP_CKPT_DIR
+static double budget_s = 0.;                 // MFP_BUDGET_S: wall seconds this run may use (0 = no limit)
+static double ckpt_every_s = 0.;             // MFP_CKPT_EVERY_S: periodic checkpoints (0 = none)
+static double t_wall0 = 0.;                  // omp_get_wtime() at the start of main
+static double fp_x = 0., fp_T = 0., fp_D = 0.; // input fingerprints: serial double sums of the three fields
+static void calculate_mfp_avgs_checkpointed(); // slab loop with checkpoints
+#ifndef MFP_SRC_SHA
+#define MFP_SRC_SHA "unknown"                // set by build_mfp.sh: sha1 of this source file
+#endif
+static void write_checkpoint(const myint next_slab);
+static myint read_checkpoint();              // returns the first slab still to do (0 = no checkpoint)
+
 // Simple function to print an error message and exit
 #define error(message) { error_info(message, __FILE__, __LINE__, __func__); }
 template <typename T>
@@ -163,6 +188,7 @@ double ran() {
 int main(int argc, char** argv) {
   // Start the clock
   const clock_t start = clock();
+  t_wall0 = omp_get_wtime();
 
   // Get the number of OpenMP threads
   #pragma omp parallel
@@ -191,6 +217,15 @@ int main(int argc, char** argv) {
   int status = mkdir(out_dir.c_str(), S_IRWXU | S_IRGRP | S_IXGRP);
   if (status != 0 && errno != EEXIST)
     error("Could not create the output directory: " + out_dir);
+  if (const char* e = getenv("MFP_CKPT_DIR")) ckpt_dir = e;
+  if (const char* e = getenv("MFP_BUDGET_S")) budget_s = atof(e);
+  if (const char* e = getenv("MFP_CKPT_EVERY_S")) ckpt_every_s = atof(e);
+  if (!ckpt_dir.empty()) {
+    status = mkdir(ckpt_dir.c_str(), S_IRWXU | S_IRGRP | S_IXGRP);
+    if (status != 0 && errno != EEXIST)
+      error("Could not create the checkpoint directory: " + ckpt_dir);
+    cout << "Checkpoints in " << ckpt_dir << ": budget " << budget_s << " s, every " << ckpt_every_s << " s" << endl;
+  }
 
   // Read header information
   read_header();
@@ -544,9 +579,16 @@ static void read_render_data() {
   // Normalize Density
   // =========================
   double DensitySum = 0.;
-  #pragma omp parallel for reduction(+:DensitySum)
-  for (myint i = 0; i < Ngrid3; ++i)
-    DensitySum += logD[i];
+  if (ckpt_dir.empty()) {
+    #pragma omp parallel for reduction(+:DensitySum)
+    for (myint i = 0; i < Ngrid3; ++i)
+      DensitySum += logD[i];
+  } else {
+    // checkpoint runs: a serial sum, the same in every run and for any thread count (the reduction's last bit can
+    // change between runs, which changes log delta in a few cells and would make restarts refuse the checkpoint)
+    for (myint i = 0; i < Ngrid3; ++i)
+      DensitySum += logD[i];
+  }
 
   double InvDensityAvg = double(Ngrid3) / DensitySum;
 
@@ -790,9 +832,13 @@ static void calculate_mfp_avgs() {
   iw_logT = double(n_logT_bins) / (logT_max - logT_min);
   iw_logD = double(n_logD_bins) / (logD_max - logD_min);
 
-  #pragma omp parallel for
-  for (myint i_cell = 0; i_cell < Ngrid3; ++i_cell)
-    mfp_avgs[i_cell] = calculate_mfp_avg(i_cell); // Mean-free-path in units of cell widths
+  if (ckpt_dir.empty()) {
+    #pragma omp parallel for
+    for (myint i_cell = 0; i_cell < Ngrid3; ++i_cell)
+      mfp_avgs[i_cell] = calculate_mfp_avg(i_cell); // Mean-free-path in units of cell widths
+  } else {
+    calculate_mfp_avgs_checkpointed();       // the same cells, one x-slab at a time, with checkpoints
+  }
 
   // Print histogram
   if (VERBOSE) {
@@ -1120,7 +1166,8 @@ static void write_1d(hid_t file_id, vector<long long>& vec, const char *name) {
   H5Sselect_hyperslab(memspace, H5S_SELECT_SET, mem_offset, NULL, mem_count, NULL);
 
   // Write
-  H5Dwrite(dataset, H5T_NATIVE_LLONG, memspace, filespace, H5P_DEFAULT, vec.data());
+  if (H5Dwrite(dataset, H5T_NATIVE_LLONG, memspace, filespace, H5P_DEFAULT, vec.data()) < 0)
+    error("H5Dwrite failed for " + string(name));
 
   // Close handles
   H5Sclose(memspace);
@@ -1161,7 +1208,8 @@ static void write_2d(hid_t file_id, vector<long long>& vec, const char *name, co
   H5Sselect_hyperslab(memspace, H5S_SELECT_SET, mem_offset, NULL, mem_count, NULL);
 
   // Write
-  H5Dwrite(dataset, H5T_NATIVE_LLONG, memspace, filespace, H5P_DEFAULT, vec.data());
+  if (H5Dwrite(dataset, H5T_NATIVE_LLONG, memspace, filespace, H5P_DEFAULT, vec.data()) < 0)
+    error("H5Dwrite failed for " + string(name));
 
   // Close handles
   H5Sclose(memspace);
@@ -1202,7 +1250,8 @@ static void write_3d(hid_t file_id, vector<float>& vec, const char *name, const 
   H5Sselect_hyperslab(memspace, H5S_SELECT_SET, mem_offset, NULL, mem_count, NULL);
 
   // Write
-  H5Dwrite(dataset, H5T_NATIVE_FLOAT, memspace, filespace, H5P_DEFAULT, vec.data());
+  if (H5Dwrite(dataset, H5T_NATIVE_FLOAT, memspace, filespace, H5P_DEFAULT, vec.data()) < 0)
+    error("H5Dwrite failed for " + string(name));
 
   // Close handles
   H5Sclose(memspace);
@@ -1220,6 +1269,7 @@ static void write_data() {
 
   // Open file and write header
   file_id = H5Fcreate(filename.c_str(), H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT);
+  if (file_id < 0) error("Could not create " + filename);
   group_id = H5Gcreate(file_id, "Header", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
 
   // BoxSize, Time, Units, HubbleParam, Omega0, Redshift
@@ -1264,5 +1314,183 @@ static void write_data() {
   write_3d(file_id, mfp_avgs, "mfp_avgs", NumPixels, NumPixels, NumPixels);
 
   // Close file
-  H5Fclose(file_id);
+  if (H5Fclose(file_id) < 0) error("H5Fclose failed for " + filename);
+}
+
+
+// ===================================================================================== checkpoint / restart
+#ifdef LINE_HE
+static const long long CKPT_LINE = 1;        // x_HeIII
+#else
+static const long long CKPT_LINE = 0;        // x_HII
+#endif
+
+static void ck_attr_ll(hid_t f, const char* name, long long v) {
+  hid_t sp = H5Screate(H5S_SCALAR);
+  hid_t at = H5Acreate(f, name, H5T_NATIVE_LLONG, sp, H5P_DEFAULT, H5P_DEFAULT);
+  if (at < 0 || H5Awrite(at, H5T_NATIVE_LLONG, &v) < 0) error("checkpoint: could not write attribute " + string(name));
+  H5Aclose(at); H5Sclose(sp);
+}
+static void ck_attr_d(hid_t f, const char* name, double v) {
+  hid_t sp = H5Screate(H5S_SCALAR);
+  hid_t at = H5Acreate(f, name, H5T_NATIVE_DOUBLE, sp, H5P_DEFAULT, H5P_DEFAULT);
+  if (at < 0 || H5Awrite(at, H5T_NATIVE_DOUBLE, &v) < 0) error("checkpoint: could not write attribute " + string(name));
+  H5Aclose(at); H5Sclose(sp);
+}
+static void ck_ds(hid_t f, const char* name, hid_t type, const void* buf, hsize_t n) {
+  hid_t sp = H5Screate_simple(1, &n, NULL);
+  hid_t ds = H5Dcreate(f, name, type, sp, H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  if (ds < 0 || H5Dwrite(ds, type, H5S_ALL, H5S_ALL, H5P_DEFAULT, buf) < 0) error("checkpoint: could not write " + string(name));
+  if (H5Dclose(ds) < 0) error("checkpoint: could not close " + string(name));
+  H5Sclose(sp);
+}
+static long long ck_get_ll(hid_t f, const char* name) {
+  long long v = 0;
+  hid_t at = H5Aopen(f, name, H5P_DEFAULT);
+  if (at < 0 || H5Aread(at, H5T_NATIVE_LLONG, &v) < 0) error("checkpoint: could not read attribute " + string(name));
+  H5Aclose(at); return v;
+}
+static double ck_get_d(hid_t f, const char* name) {
+  double v = 0.;
+  hid_t at = H5Aopen(f, name, H5P_DEFAULT);
+  if (at < 0 || H5Aread(at, H5T_NATIVE_DOUBLE, &v) < 0) error("checkpoint: could not read attribute " + string(name));
+  H5Aclose(at); return v;
+}
+static void ck_read_ds(hid_t f, const char* name, hid_t type, void* buf, hsize_t n) {
+  hid_t ds = H5Dopen(f, name, H5P_DEFAULT);
+  if (ds < 0) error("checkpoint: no dataset " + string(name));
+  hid_t sp = H5Dget_space(ds);
+  hsize_t dims[1] = {0};
+  if (H5Sget_simple_extent_ndims(sp) != 1) error("checkpoint: " + string(name) + " is not 1D");
+  H5Sget_simple_extent_dims(sp, dims, NULL);
+  if (dims[0] != n) error("checkpoint: " + string(name) + " has " + to_string(dims[0]) + " values, expected " + to_string(n));
+  if (H5Dread(ds, type, H5S_ALL, H5S_ALL, H5P_DEFAULT, buf) < 0) error("checkpoint: could not read " + string(name));
+  H5Sclose(sp); H5Dclose(ds);
+}
+
+static string ckpt_file() { return ckpt_dir + "/ckpt" + snap_str + ".hdf5"; }
+
+//! \brief Write the finished slabs [0, next_slab) and the histograms; a temporary file renamed into place, so a run
+//!        killed while writing keeps the previous checkpoint.
+static void write_checkpoint(const myint next_slab) {
+  const string fin = ckpt_file(), tmp = fin + ".tmp";
+  hid_t f = H5Fcreate(tmp.c_str(), H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT);
+  if (f < 0) error("checkpoint: could not create " + tmp);
+  ck_attr_ll(f, "next_slab", next_slab);
+  ck_attr_ll(f, "Ngrid", Ngrid);
+  ck_attr_ll(f, "snap", snap);
+  ck_attr_ll(f, "line", CKPT_LINE);
+  ck_attr_ll(f, "n_bins", n_bins);
+  ck_attr_ll(f, "n_LOS", n_LOS);
+  ck_attr_ll(f, "n_bins_per_cell", n_bins_per_cell);
+  ck_attr_ll(f, "n_loops_per_box", n_loops_per_box);
+  ck_attr_d(f, "logR_min", logR_min); ck_attr_d(f, "logR_max", logR_max);
+  ck_attr_d(f, "logT_min", logT_min); ck_attr_d(f, "logT_max", logT_max);
+  ck_attr_d(f, "logD_min", logD_min); ck_attr_d(f, "logD_max", logD_max);
+  ck_attr_d(f, "fp_x", fp_x); ck_attr_d(f, "fp_T", fp_T); ck_attr_d(f, "fp_D", fp_D);
+  {                                          // the build that wrote it (sha1 of the source)
+    const string sha = MFP_SRC_SHA;
+    hid_t st = H5Tcopy(H5T_C_S1); H5Tset_size(st, sha.size() + 1);
+    hid_t sp = H5Screate(H5S_SCALAR);
+    hid_t at = H5Acreate(f, "src_sha1", st, sp, H5P_DEFAULT, H5P_DEFAULT);
+    if (at < 0 || H5Awrite(at, st, sha.c_str()) < 0) error("checkpoint: could not write attribute src_sha1");
+    H5Aclose(at); H5Sclose(sp); H5Tclose(st);
+  }
+  ck_ds(f, "mfp_avgs", H5T_NATIVE_FLOAT, mfp_avgs.data(), hsize_t(next_slab * Ngrid2));
+  ck_ds(f, "mfp_hist", H5T_NATIVE_LLONG, mfp_hist.data(), mfp_hist.size());
+  ck_ds(f, "mfp_hist_xHII", H5T_NATIVE_LLONG, mfp_hist_xHII.data(), mfp_hist_xHII.size());
+  ck_ds(f, "mfp_hist_logT", H5T_NATIVE_LLONG, mfp_hist_logT.data(), mfp_hist_logT.size());
+  ck_ds(f, "mfp_hist_logD", H5T_NATIVE_LLONG, mfp_hist_logD.data(), mfp_hist_logD.size());
+  if (H5Fclose(f) < 0) error("checkpoint: H5Fclose failed for " + tmp);
+  const int fd = open(tmp.c_str(), O_RDONLY);
+  if (fd < 0 || fsync(fd) != 0) error("checkpoint: fsync failed for " + tmp);
+  close(fd);
+  if (rename(tmp.c_str(), fin.c_str()) != 0) error("checkpoint: could not rename " + tmp + " to " + fin);
+  const int dfd = open(ckpt_dir.c_str(), O_RDONLY);  // make the rename itself durable
+  if (dfd >= 0) { fsync(dfd); close(dfd); }
+}
+
+//! \brief Restore the finished slabs and histograms; stops if the checkpoint was made from other inputs.
+static myint read_checkpoint() {
+  const string fin = ckpt_file(), tmp = fin + ".tmp";
+  if (access(tmp.c_str(), F_OK) == 0) {      // left by a run killed while writing: the previous checkpoint stands
+    cout << "\nRemoving the incomplete " << tmp << endl;
+    remove(tmp.c_str());
+  }
+  if (access(fin.c_str(), F_OK) != 0) {
+    cout << "\nNo checkpoint (" << fin << "): starting at slab 0" << endl;
+    return 0;
+  }
+  hid_t f = H5Fopen(fin.c_str(), H5F_ACC_RDONLY, H5P_DEFAULT);
+  if (f < 0) error("checkpoint: could not open " + fin);
+  const myint next_slab = ck_get_ll(f, "next_slab");
+  {                                          // refuse a checkpoint written by another build
+    string sha = "?";
+    hid_t at = H5Aopen(f, "src_sha1", H5P_DEFAULT);
+    if (at >= 0) {
+      hid_t ft = H5Aget_type(at); const size_t n = H5Tget_size(ft);
+      hid_t mt = H5Tcopy(H5T_C_S1); H5Tset_size(mt, n);
+      vector<char> buf(n + 1, 0);
+      if (H5Aread(at, mt, buf.data()) >= 0) sha = string(buf.data());
+      H5Tclose(mt); H5Tclose(ft); H5Aclose(at);
+    }
+    if (sha != MFP_SRC_SHA)
+      error("checkpoint " + fin + " was written by build " + sha + ", this program is " + string(MFP_SRC_SHA));
+  }
+  auto same_ll = [&](const char* k, long long v) {
+    const long long c = ck_get_ll(f, k);
+    if (c != v) error("checkpoint " + fin + ": " + string(k) + " = " + to_string(c) + ", this run has " + to_string(v));
+  };
+  auto same_d = [&](const char* k, double v) {
+    const double c = ck_get_d(f, k);
+    if (c != v) error("checkpoint " + fin + ": " + string(k) + " differs from this run's inputs");
+  };
+  same_ll("Ngrid", Ngrid); same_ll("snap", snap); same_ll("line", CKPT_LINE); same_ll("n_bins", n_bins);
+  same_ll("n_LOS", n_LOS); same_ll("n_bins_per_cell", n_bins_per_cell); same_ll("n_loops_per_box", n_loops_per_box);
+  same_d("logR_min", logR_min); same_d("logR_max", logR_max);
+  same_d("logT_min", logT_min); same_d("logT_max", logT_max);
+  same_d("logD_min", logD_min); same_d("logD_max", logD_max);
+  same_d("fp_x", fp_x); same_d("fp_T", fp_T); same_d("fp_D", fp_D);
+  if (next_slab < 1 || next_slab > Ngrid) error("checkpoint " + fin + ": next_slab = " + to_string(next_slab));
+  ck_read_ds(f, "mfp_avgs", H5T_NATIVE_FLOAT, mfp_avgs.data(), hsize_t(next_slab * Ngrid2));
+  ck_read_ds(f, "mfp_hist", H5T_NATIVE_LLONG, mfp_hist.data(), mfp_hist.size());
+  ck_read_ds(f, "mfp_hist_xHII", H5T_NATIVE_LLONG, mfp_hist_xHII.data(), mfp_hist_xHII.size());
+  ck_read_ds(f, "mfp_hist_logT", H5T_NATIVE_LLONG, mfp_hist_logT.data(), mfp_hist_logT.size());
+  ck_read_ds(f, "mfp_hist_logD", H5T_NATIVE_LLONG, mfp_hist_logD.data(), mfp_hist_logD.size());
+  H5Fclose(f);
+  cout << "\nResumed from " << fin << ": slabs 0-" << next_slab - 1 << " done, " << Ngrid - next_slab << " to go" << endl;
+  return next_slab;
+}
+
+//! \brief The cell loop of calculate_mfp_avgs one x-slab at a time, with checkpoints between slabs.
+static void calculate_mfp_avgs_checkpointed() {
+  // fingerprints of the inputs (serial sums: the same value in every run with the same data)
+  for (myint i = 0; i < Ngrid3; ++i) { fp_x += HII_Fraction[i]; fp_T += logT[i]; fp_D += logD[i]; }
+  const myint start_slab = read_checkpoint();
+  const int chunk = int(Ngrid);              // one row of cells per dynamic chunk
+  double t_last = omp_get_wtime(), t_slab_max = 0., t_write = 1200.; // write time: a guess until measured
+  for (myint ix = start_slab; ix < Ngrid; ++ix) {
+    const double t0 = omp_get_wtime();
+    const myint i0 = ix * Ngrid2, i1 = i0 + Ngrid2;
+    #pragma omp parallel for schedule(dynamic, chunk)
+    for (myint i_cell = i0; i_cell < i1; ++i_cell)
+      mfp_avgs[i_cell] = calculate_mfp_avg(i_cell); // Mean-free-path in units of cell widths
+    const double t1 = omp_get_wtime(), dt = t1 - t0;
+    if (dt > t_slab_max) t_slab_max = dt;
+    cout << "slab " << ix + 1 << "/" << Ngrid << ": " << dt << " s (wall " << t1 - t_wall0 << " s)" << endl;
+    if (ix + 1 == Ngrid) break;
+    const bool out_of_time = budget_s > 0. && (t1 - t_wall0) + 1.5 * t_slab_max + t_write > budget_s;
+    const bool periodic = ckpt_every_s > 0. && (t1 - t_last) > ckpt_every_s;
+    if (out_of_time || periodic) {
+      const double tw = omp_get_wtime();
+      write_checkpoint(ix + 1);
+      t_write = std::max(1.5 * (omp_get_wtime() - tw), 60.);
+      t_last = omp_get_wtime();
+      cout << "checkpoint at slab " << ix + 1 << "/" << Ngrid << " written in " << omp_get_wtime() - tw << " s" << endl;
+      if (out_of_time) {
+        cout << "time budget (" << budget_s << " s) reached: stopping; a rerun resumes from " << ckpt_file() << endl;
+        exit(EXIT_CHECKPOINTED);
+      }
+    }
+  }
 }
