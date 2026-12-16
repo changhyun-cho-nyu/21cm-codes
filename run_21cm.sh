@@ -85,11 +85,38 @@ done
 # -------------------------
 # Paths
 # -------------------------
-INPUT_DIR="/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL/Flagship_new/postprocessing/ren_640/"
-INPUT_NEW_DIR="/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL/Flagship_below_z_4p75_new/postprocessing/ren_640/"
-J_DIR=/orcd/data/mvogelsb/004/chcho/Jalpha            # run_Jalpha_prod.sh outputs (BAND=H)
-OUT_DIR=/orcd/data/mvogelsb/004/chcho/Tb_maps_prod/H_real_wf # production maps from 2026-11-15 (SPIN_MODEL 1), real space
-                                                          # (Tb_maps_prod/H_real: the SPIN_MODEL 0 maps, 2026-10-15)
+# RES (2026-12-16): 640 = production (below). 1280 = ren_1280 fields with the 1280^3 J of run_Jalpha_prod.sh RES=1280;
+# maps go to scratch (8.4 GB each, 2.6 TB for the 305 snapshots). J_IN and TB_OUT override the 1280 directories.
+# The code reads N from the render header and refuses a J map of another grid. Memory: the code holds the whole box on
+# one node (9 shared N^3 double windows + the read, FFT and J arrays: peak ~128-136 B per pixel = 250-266 GiB at 1280^3,
+# counted from the code; the 640^3 jobs' MaxRSS of exactly 64G is page cache, the same count gives 31-33 GiB there).
+# Measure one snapshot first:
+#   RES=1280 NTASK=1 ONLY_SNAPS=156 sbatch -p ou_mki --array=0 --mem=360G --time=48:00:00 run_21cm.sh
+# NTASK (default 8) must equal the --array size; ONLY_SNAPS replaces the SNAPS list (any RES), and with it a missing J
+# file counts as a failure. The 1280^3 PS_NNN.out have other k bins than 640^3 (Kmax = Kmin N/2, 2000 bins).
+RES=${RES:-640}
+TH=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL
+case $RES in
+    640)
+        INPUT_DIR="$TH/Flagship_new/postprocessing/ren_640/"
+        INPUT_NEW_DIR="$TH/Flagship_below_z_4p75_new/postprocessing/ren_640/"
+        J_DIR=/orcd/data/mvogelsb/004/chcho/Jalpha            # run_Jalpha_prod.sh outputs (BAND=H)
+        OUT_DIR=/orcd/data/mvogelsb/004/chcho/Tb_maps_prod/H_real_wf # production maps from 2026-11-15 (SPIN_MODEL 1), real space
+                                                              # (Tb_maps_prod/H_real: the SPIN_MODEL 0 maps, 2026-10-15)
+        ;;
+    1280)
+        [ -z "$TK_REF" ] || { echo "RES=1280: no no-heating reference (TK_REF must be empty)"; exit 1; }
+        INPUT_DIR="$TH/Flagship_new/postprocessing/ren_1280/"
+        INPUT_NEW_DIR="$TH/Flagship_below_z_4p75_new/postprocessing/ren_1280/"
+        J_DIR=${J_IN:-/orcd/scratch/orcd/003/chcho/Jalpha_1280}
+        OUT_DIR=${TB_OUT:-/orcd/scratch/orcd/003/chcho/Tb_maps_1280/H_real_wf}
+        [ "$(realpath -m "$OUT_DIR")" != "$(realpath -m /orcd/data/mvogelsb/004/chcho/Tb_maps_prod/H_real_wf)" ] \
+            || { echo "RES=1280: TB_OUT must not be the production 640^3 map directory"; exit 1; }
+        [ "$(realpath -m "$J_DIR")" != "$(realpath -m /orcd/data/mvogelsb/004/chcho/Jalpha)" ] \
+            || { echo "RES=1280: J_IN must not be the production 640^3 J directory"; exit 1; }
+        ;;
+    *) echo "RES must be 640 or 1280"; exit 1 ;;
+esac
 if [ -n "$TK_REF" ]; then
     if [ "$TK_REF_ANCHOR" = 1 ]; then OUT_DIR=${OUT_DIR}_tkref${TK_REF}_pix${TK_REF_SNAP0}; else OUT_DIR=${OUT_DIR}_tkref${TK_REF}; fi
     export TK_REF_DIR0=$INPUT_DIR                     # the anchor snapshot is in the first render directory
@@ -128,10 +155,11 @@ if [ -n "$TK_REF" ]; then              # the reference: a subset of SNAPS (TK_RE
     echo "no-heating reference (x_HII < $TK_REF): ${#SNAPS[@]} snapshots, ${SNAPS[0]} .. ${SNAPS[${#SNAPS[@]}-1]}"
 fi
 
-NTASK=8; TASK=${SLURM_ARRAY_TASK_ID:-0}   # = the --array size 0-7; a partial resubmission (--array=3) keeps its share
+[ -n "${ONLY_SNAPS:-}" ] && SNAPS=($ONLY_SNAPS)   # these snapshots instead of the list (after the list, so run_Jalpha_prod.sh reads the full one)
+NTASK=${NTASK:-8}; TASK=${SLURM_ARRAY_TASK_ID:-0}   # = the --array size (0-7 by default); a partial resubmission (--array=3) keeps its share
 [ "$TASK" -lt "$NTASK" ] || { echo "task $TASK >= NTASK $NTASK"; exit 1; }
 nfail=0; n=-1
-echo "commit $(git rev-parse --short HEAD), host $(hostname), $(date), task $TASK of $NTASK, $(grep -o 'SPIN_MODEL=[0-9]' <<< "$EXTRA_CFLAGS")"
+echo "commit $(git rev-parse --short HEAD), host $(hostname), $(date), task $TASK of $NTASK, $(grep -o 'SPIN_MODEL=[0-9]' <<< "$EXTRA_CFLAGS"), RES=$RES: renders ${INPUT_DIR%/} | ${INPUT_NEW_DIR%/}, J $J_DIR -> $OUT_DIR"
 for SNAP in "${SNAPS[@]}"; do
     n=$((n + 1)); [ $((n % NTASK)) -eq "$TASK" ] || continue
     echo "=================================================="
@@ -139,7 +167,7 @@ for SNAP in "${SNAPS[@]}"; do
     if [ "$SNAP" -le 428 ]; then DIR=$INPUT_DIR; else DIR=$INPUT_NEW_DIR; fi
     JALPHA_FILE="$J_DIR/Jalpha_H_${SNAP}.hdf5"; JALPHA_AGN_FILE="$J_DIR/Jalpha_AGN_H_${SNAP}.hdf5"
     for f in "$JALPHA_FILE" "$JALPHA_AGN_FILE"; do
-        [ -f "$f" ] || { echo "WARNING: $f not found, skipping snapshot $SNAP"; continue 2; }
+        [ -f "$f" ] || { echo "WARNING: $f not found, skipping snapshot $SNAP"; [ -n "${ONLY_SNAPS:-}" ] && nfail=$((nfail + 1)); continue 2; }
     done
     # resumable: a snapshot with both outputs is skipped; outputs are written as .part and renamed on success
     if [ -f "$OUT_DIR/PS_${SNAP}.out" ] && [ -f "$OUT_DIR/RIN_${SNAP}.hdf5" ]; then echo "done already, skipped"; continue; fi

@@ -30,6 +30,32 @@
 BAND=${BAND:-He}
 TR_TAG=${TR_TAG-tr_sfmask}
 
+# RES (2026-12-16): grid of the J maps. 640 = production (defaults below). 1280 = the ren_1280 renders and the 1280^3
+# SFR_eff of run_SFR_eff.sh; outputs go to their own directory (a 1280^3 file is 8.4 GB; 305 H snapshots x 2 codes = 5.1 TB,
+# so scratch, not /orcd/data/mvogelsb/004). SFR_OUT, J_OUT, REN_A, REN_B, MIN_FREE_GB still override. H band only:
+# bin/Jalpha_He has the 640^3 SFR_eff directories compiled in and the He-band transmission at 1280 is not decided.
+# CODES_ONLY (any RES): run only these codes of the band, e.g. CODES_ONLY=AGN_H (AGN J needs no SFR_eff). The task
+# numbering follows the list, so use the same CODES_ONLY for count, status and sbatch (sbatch passes the environment).
+#   RES=1280 BAND=H bash run_Jalpha_prod.sh count
+#   RES=1280 BAND=H sbatch -p ou_mki --array=0-<N-1>%<k> --ntasks=5 --cpus-per-task=4 --mem=360G --time=48:00:00 run_Jalpha_prod.sh
+#   (the layout of the 1280 test, job 32704730: 297-300 GB, 4.4-5.3 h per stellar H map)
+RES=${RES:-640}
+PROD_J=/orcd/data/mvogelsb/004/chcho/Jalpha
+case $RES in
+    640) ;;
+    1280)
+        [ "$BAND" = H ] || { echo "RES=1280: BAND=H only (no 1280 He-band binaries or transmission yet)"; exit 1; }
+        R1280=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL
+        SFR_OUT=${SFR_OUT:-/orcd/scratch/orcd/003/chcho/SFR_eff_1280}
+        J_OUT=${J_OUT:-/orcd/scratch/orcd/003/chcho/Jalpha_1280}
+        REN_A=${REN_A:-$R1280/Flagship_new/postprocessing/ren_1280}
+        REN_B=${REN_B:-$R1280/Flagship_below_z_4p75_new/postprocessing/ren_1280}
+        MIN_FREE_GB=${MIN_FREE_GB:-20}
+        [ "$(realpath -m "$J_OUT")" != "$(realpath -m "$PROD_J")" ] || { echo "RES=1280: J_OUT must not be the production $PROD_J"; exit 1; }
+        ;;
+    *) echo "RES must be 640 or 1280"; exit 1 ;;
+esac
+
 # SFR_OUT, REN_A, REN_B override the inputs (2026-12-11, 1280^3 J test: SFR_eff_1280 and ren_1280; the codes read the
 # grid size from the input headers). Defaults = production. SFR_OUT reaches only the H stars code: bin/Jalpha_He reads
 # its SFR directories fixed at compile time (compute_Jalpha_He.c), so BAND=He still uses the production SFR_eff.
@@ -52,6 +78,15 @@ case $BAND in
     He) LIST=run_3cm.sh;  CODES=(He AGN_He); TR=${TR_TAG:+_$TR_TAG} ;;
     *)  echo "BAND must be H or He"; exit 1 ;;
 esac
+if [ -n "${CODES_ONLY:-}" ]; then
+    seen=" "
+    for c in $CODES_ONLY; do
+        case " ${CODES[*]} " in *" $c "*) ;; *) echo "CODES_ONLY: $c is not a code of BAND=$BAND (${CODES[*]})"; exit 1 ;; esac
+        case "$seen" in *" $c "*) echo "CODES_ONLY: $c given twice"; exit 1 ;; esac
+        seen="$seen$c "
+    done
+    CODES=($CODES_ONLY)
+fi
 # the uncommented SNAPS=( ... ) block of the T_b script
 SNAPS=($(sed -n '/^SNAPS=(/,/)/p' $LIST | sed 's/#.*//' | tr -d 'SNAPS=()'))
 [ -n "${ONLY:-}" ] && SNAPS=($ONLY)   # ONLY="280": these snapshots instead of the list (e.g. a full-snapshot match)
@@ -66,10 +101,14 @@ outfile() {   # $1 snap, $2 code
 }
 
 if [ "$1" = "count" ] || [ "$1" = "status" ]; then
-    echo "BAND=$BAND${TR:+ ($TR_TAG)}: ${#SNAPS[@]} snapshots of $LIST (${SNAPS[0]} .. ${SNAPS[${#SNAPS[@]}-1]}) x ${#CODES[@]} codes = $NT tasks"
+    echo "RES=$RES, BAND=$BAND${TR:+ ($TR_TAG)}, codes ${CODES[*]}, -> $J: ${#SNAPS[@]} snapshots of $LIST (${SNAPS[0]} .. ${SNAPS[${#SNAPS[@]}-1]}) x ${#CODES[@]} codes = $NT tasks"
     if [ "$1" = "count" ]; then
-        echo "submit:  mkdir -p logs && sbatch --array=0-$((NT - 1))%10 run_Jalpha_prod.sh"
-        echo "disk:    ~$(( NT * 11 / 10 )) GB in $J;  $(df -h --output=avail "$(dirname "$J")" | tail -1 | tr -d ' ') free"
+        if [ "$RES" = 1280 ]; then
+            echo "submit:  mkdir -p logs && RES=1280 BAND=$BAND${CODES_ONLY:+ CODES_ONLY=\"$CODES_ONLY\"} sbatch -p ou_mki --array=0-$((NT - 1))%10 --ntasks=5 --cpus-per-task=4 --mem=360G --time=48:00:00 run_Jalpha_prod.sh"
+        else
+            echo "submit:  mkdir -p logs && ${CODES_ONLY:+CODES_ONLY=\"$CODES_ONLY\" }sbatch --array=0-$((NT - 1))%10 run_Jalpha_prod.sh"
+        fi
+        echo "disk:    ~$(( NT * (RES == 1280 ? 84 : 11) / 10 )) GB in $J;  $(df -h --output=avail "$(dirname "$J")" | tail -1 | tr -d ' ') free"
     else
         miss=0
         for ((i = 0; i < NT; i++)); do
@@ -87,7 +126,7 @@ i=$SLURM_ARRAY_TASK_ID
 SNAP=${SNAPS[$((i / ${#CODES[@]}))]}
 CODE=${CODES[$((i % ${#CODES[@]}))]}
 F=$(outfile $SNAP $CODE)
-echo "task $i: snap $SNAP, code $CODE -> $F, host $(hostname), $(date), commit $(git rev-parse --short HEAD)"
+echo "task $i (RES=$RES): snap $SNAP, code $CODE -> $F, host $(hostname), $(date), commit $(git rev-parse --short HEAD)"
 [ -f "$F" ] && { echo "exists, skipped"; exit 0; }
 
 if [ -z "${HDF5_PLUGIN_PATH:-}" ]; then
@@ -101,7 +140,8 @@ case $CODE in
 esac
 [ -x "$B" ] || { echo "missing $B: run 'bash run_Jalpha_test.sh compile' first${TR:+ (with TRANS_DIR set and TR_TAG=$TR_TAG)}"; exit 1; }
 case $BAND in H) SFR_SUB="$OUT/H/All" ;; *) SFR_SUB="$OUT/He/StarFormationRate" ;; esac   # only the band's own SFR_eff
-[ -f "$SED" ] && [ -d "$SFR_SUB" ] || { echo "check SED and OUT paths ($SFR_SUB)"; exit 1; }
+[ -f "$SED" ] || { echo "missing $SED"; exit 1; }
+case $CODE in H|He) [ -d "$SFR_SUB" ] || { echo "check SED and OUT paths ($SFR_SUB)"; exit 1; } ;; esac   # the AGN codes read no SFR_eff
 echo "inputs: SFR_eff $OUT, renders $R | $RB"
 mkdir -p "$J"
 FREE_GB=$(df --output=avail -BG "$J" | tail -1 | tr -dc '0-9')
