@@ -26,7 +26,13 @@
 
 U=/orcd/data/mvogelsb/004/chcho
 R=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL
+RES=${RES:-640}                    # render grid: 640 (production) or 1280 (ren_1280, 2026-12-15 resolution test)
 OUT=${OUT:-$U/xfield_ps}
+# 1280^3: RES=1280 OUT=$U/xfield_ps_1280 sbatch -p ou_mki --mem=96G --time=12:00:00 run_ps_xfield.sh
+#   (~68 GB peak per field: float64 map, its mean-subtracted copy and two complex128 rfft arrays, 4.3 GB at 512^3;
+#    output bins run to the 1280^3 Nyquist, 11.9 h/cMpc)
+case $RES in 640|1280) ;; *) echo "RES must be 640 or 1280"; exit 1 ;; esac
+[ "$RES" = 640 ] || [ "$(realpath -m "$OUT")" != "$(realpath -m "$U/xfield_ps")" ] || { echo "RES=$RES: set OUT to another directory than $U/xfield_ps"; exit 1; }
 # x_HII: the snapshots of visual_PS cells 3-5 (and PS2Bubble); x_HeIII: visual_PS cell 10's renders and the renders of
 # the full snapshots used for the gas-cell delta T_b^He spectra (116 ... 146 -> 406, 428, 452, 476, 501, 516, 528, 552, 582)
 H_SNAPS=${H_SNAPS:-"177 203 220 242 264 283 300 318 338"}
@@ -40,8 +46,8 @@ set -eo pipefail
 cd "${SLURM_SUBMIT_DIR:-$PWD}"
 [ -f ps_from_map.py ] || { echo "submit from the 21cm-codes directory"; exit 1; }
 mkdir -p "$OUT"
-echo "host $(hostname), $(date), commit $(git rev-parse --short HEAD)"
-rdir() { if [ "$1" -le 428 ]; then echo $R/Flagship_new/postprocessing/ren_640; else echo $R/Flagship_below_z_4p75_new/postprocessing/ren_640; fi; }
+echo "host $(hostname), $(date), commit $(git rev-parse --short HEAD), renders ren_$RES -> $OUT"
+rdir() { if [ "$1" -le 428 ]; then echo $R/Flagship_new/postprocessing/ren_$RES; else echo $R/Flagship_below_z_4p75_new/postprocessing/ren_$RES; fi; }
 field() {   # $1 render dir, $2 field, $3 snapshot (3 digits): the per-field file, else All
     local p="$1/$2/$2_$3.hdf5"; [ -f "$p" ] && echo "$p" || echo "$1/All/All_$3.hdf5"
 }
