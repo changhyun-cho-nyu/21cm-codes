@@ -29,11 +29,17 @@ Output: the ratio J_dir/J_avg, J-weighted over the sampled points (the effect on
 J) and its percentiles, for ionized points (n_HI < 1% <n_H>, as the mean-free-path modes) and
 for all; and the covariance factor <eps T>/(<eps><T>) in bins of R.
 
+Frozen field (--opa-file, 2026-12-17): one opacity file is used at every distance, as compute_transmission_He.c
+-DFROZEN_FIELD does (photon energy and (1+z')^2 still follow the light cone; the rays reach the Ly-beta horizon). For
+the per-cell absorbers of opacity_cells.py (B1280, 1280^3, only at full snapshots) and the production field of the
+same render (P320), so their ratios compare at the same points (same --seed). Sources are unchanged (light cone).
+
 Usage
 -----
   python check_angular_covariance.py --snap 300 --opa .../opacity_He_sfmask --sfr .../SFR_eff/He \\
          --render .../Flagship_new/postprocessing/ren_640 .../Flagship_below_z_4p75_new/postprocessing/ren_640 \\
          --zcsv .../SFR_eff/SFR_eff_summary.csv [--n-points 1000] [--ndir 192] [--sources stars agn]
+  python check_angular_covariance.py --snap 501 --opa-file .../opacity_1280/snap_136/B1280/opacity_501.hdf5 ...
 """
 import argparse
 import glob
@@ -102,7 +108,9 @@ def pick(snaps, zs, z_lo, z_hi, kmax):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--snap", type=int, required=True)
-    p.add_argument("--opa", required=True, help="opacity directory (opacity_NNN.hdf5, as used for the transmission)")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--opa", help="opacity directory (opacity_NNN.hdf5, as used for the transmission): light cone")
+    g.add_argument("--opa-file", help="one opacity file used at every distance (frozen field, as -DFROZEN_FIELD)")
     p.add_argument("--sfr", help="SFR_eff He directory (contains StarFormationRate/)")
     p.add_argument("--render", nargs="+", help="render directories with LuminosityAGN/ (searched in order)")
     p.add_argument("--zcsv", required=True, help="SFR_eff_summary.csv (snap, redshift of every snapshot)")
@@ -122,20 +130,32 @@ def main():
             zs[int(c[0])] = float(c[1])
     z0 = zs[a.snap]
     z_max = (1 + z0) * (1 - 1 / 9) / (1 - 1 / 4) - 1                      # Ly-beta horizon
-    opa_snaps = sorted(int(re.search(r"opacity_(\d+)\.hdf5", q).group(1)) for q in glob.glob(os.path.join(a.opa, "opacity_*.hdf5")))
-    opa_snaps = [s for s in opa_snaps if s in zs]
-    z_first = max(zs[s] for s in opa_snaps)
-    z_max = min(z_max, z_first)
-    zt, rt = comoving_table(z0, z_max)
-    R_max = rt[-1]
-
-    os_ = pick(opa_snaps, zs, z0, z_max, a.kmax)
-    opa = []
-    for s in os_:
-        with h5py.File(os.path.join(a.opa, f"opacity_{s:03d}.hdf5"), "r") as f:
-            opa.append((zs[s], f["n_HI"][()], f["n_HeI"][()]))
+    if a.opa_file:                                                         # frozen field: one file at every distance
+        with h5py.File(a.opa_file, "r") as f:
+            zf = float(f.attrs["Redshift"])
+            if abs(zf - z0) > 1e-3:
+                sys.exit(f"STOP: {a.opa_file} is at z = {zf:.5f}, snapshot {a.snap} at z = {z0:.5f}")
+            opa = [(z0, f["n_HI"][()], f["n_HeI"][()])]
             BOX = float(f.attrs["BoxSize_cMpc"]); NO = f["n_HI"].shape[0]
             sfm = int(f.attrs.get("sf_mask", 0))
+        os_ = [f"{os.path.basename(a.opa_file)} (frozen)"]
+        zt, rt = comoving_table(z0, z_max)
+        R_max = rt[-1]
+    else:
+        opa_snaps = sorted(int(re.search(r"opacity_(\d+)\.hdf5", q).group(1)) for q in glob.glob(os.path.join(a.opa, "opacity_*.hdf5")))
+        opa_snaps = [s for s in opa_snaps if s in zs]
+        z_first = max(zs[s] for s in opa_snaps)
+        z_max = min(z_max, z_first)
+        zt, rt = comoving_table(z0, z_max)
+        R_max = rt[-1]
+
+        os_ = pick(opa_snaps, zs, z0, z_max, a.kmax)
+        opa = []
+        for s in os_:
+            with h5py.File(os.path.join(a.opa, f"opacity_{s:03d}.hdf5"), "r") as f:
+                opa.append((zs[s], f["n_HI"][()], f["n_HeI"][()]))
+                BOX = float(f.attrs["BoxSize_cMpc"]); NO = f["n_HI"].shape[0]
+                sfm = int(f.attrs.get("sf_mask", 0))
     k0 = int(np.argmin([abs(o[0] - z0) for o in opa]))
     cell_o = BOX / NO
     ds = 0.5 * cell_o
