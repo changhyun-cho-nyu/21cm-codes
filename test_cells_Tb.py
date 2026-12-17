@@ -593,6 +593,7 @@ def merge(a):
     cov = G_["V"] / vpix
     print(f"\n  check, gas volume of the cells per {N}^3 pixel / pixel volume: total {G_['V'].sum() / box**3:.6f}, "
           f"median {np.median(cov):.4f}, 1-99% {np.percentile(cov, 1):.4f}-{np.percentile(cov, 99):.4f}, empty pixels {(G_['V'] == 0).sum():,}")
+    del cov
     if "m" in G_:
         Rd = R["Density"][()].astype(np.float64)
         mc = G_["m"] / vpix
@@ -614,7 +615,11 @@ def merge(a):
         else:
             print(f"    {k}: median |render - cells| {np.median(np.abs(r[ok] - q)):.2e}, mass-weighted means "
                   f"{(r[ok] * G_['m'][ok]).sum() / G_['m'][ok].sum():.5f} / {G_[g][ok].sum() / G_['m'][ok].sum():.5f}")
-        del r
+        del r, q
+    # free the check arrays and the mass grids (not used below; 2026-12-17, merge memory at 1280^3, outputs unchanged)
+    for g in ("m", "m_T", "m_xHII", "m_fHeII"):
+        G_.pop(g, None)
+    mc = ok = None
     # whole box: cell level vs production
     cellmap = np.where(G_["V"] > 0, G_["V_tb"] / np.maximum(G_["V"], 1e-300), R_tb).astype(np.float32)
     n_empty = int((G_["V"] == 0).sum())                # pixels with no cell centre: production value (recorded in the maps)

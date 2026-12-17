@@ -16,6 +16,33 @@
 #   sbatch --dependency=afterok:<scan job id> run_cells_merge.sh
 # Keep the settings below the same as in run_cells_Tb.sh. Writes the 640^3 cell-level and production maps
 # (cellmap_<line>_<snap>.hdf5, 2 GB) to OUT_DIR.
+# RES=1280: the 1280^3 production (see run_cells_Tb.sh, same variables); estimated peak ~320 GB (10 grids of 1280^3
+# float64, the render inputs, the check temporaries; numpy 2 FFTs), so --mem=360G on ou_mki.
+
+# RES=1280 (2026-12-17): the 1280^3 He production with Lumina's absorber rule (run_he1280.sh). Production settings, as
+# the 640^3 production scans (GRIDS=full, IGM_CUTS="3 10 30 100") without cubes (NCUBE=0); J at the render itself
+# (JSNAP = RSNAP, or none for snapshot 36) from the 1280^3 He J (TR_TAG tr_cell1280); ren_1280; outputs on scratch,
+# never in the 640^3 production directories. SNAP, RSNAP and RUN must be given.
+RES=${RES:-640}
+if [ "$RES" = 1280 ]; then
+    [ "${LINE:-He}" = He ] || { echo "RES=1280: He only"; exit 1; }
+    [ -n "${SNAP:-}" ] && [ -n "${RSNAP:-}" ] && [ -n "${RUN:-}" ] || { echo "RES=1280: set SNAP, RSNAP and RUN"; exit 1; }
+    if [ "$SNAP" -le 121 ]; then [ "$RUN" = above ]; else [ "$RUN" = below ]; fi || { echo "RES=1280: RUN=$RUN is wrong for snapshot $SNAP"; exit 1; }
+    [ -z "${NCUBE:-}" ] || [ "$NCUBE" = 0 ] || { echo "RES=1280 is production: no cubes (NCUBE=0)"; exit 1; }
+    [ -z "${GRIDS:-}" ] || [ "$GRIDS" = full ] || { echo "RES=1280 is production: GRIDS=full"; exit 1; }
+    [ -z "${IGM_CUTS:-}" ] || [ "$IGM_CUTS" = "3 10 30 100" ] || { echo "RES=1280 is production: IGM_CUTS=\"3 10 30 100\""; exit 1; }
+    [ -z "${RSNAP_B:-}" ] || { echo "RES=1280: no J interpolation (RSNAP_B)"; exit 1; }
+    NCUBE=0; GRIDS=full; IGM_CUTS="3 10 30 100"
+    JSNAP=${JSNAP:-$RSNAP}
+    [ "$JSNAP" = "$RSNAP" ] || [ "$JSNAP" = none ] || { echo "RES=1280: JSNAP must be RSNAP ($RSNAP) or none"; exit 1; }
+    [ "$JSNAP" != none ] || [ "$SNAP" = 36 ] || { echo "RES=1280: J = 0 (JSNAP=none) only for snapshot 36 (no He J above z = 10.01)"; exit 1; }
+    JDIR=${JDIR:-/orcd/scratch/orcd/003/chcho/Jalpha_1280}
+    TR_TAG=${TR_TAG:-tr_cell1280}
+    case $TR_TAG in tr_cell1280*) ;; *) echo "RES=1280: TR_TAG must be the 1280 one (tr_cell1280)"; exit 1 ;; esac
+    OUT_DIR=${OUT_DIR:-${HE1280_ROOT:-/orcd/scratch/orcd/003/chcho/He1280}/cells_$SNAP}
+    case "$(realpath -m "$OUT_DIR")" in /orcd/data/mvogelsb/004/chcho/*)
+        echo "RES=1280: OUT_DIR must not be under /orcd/data/mvogelsb/004/chcho (the 640^3 production maps)"; exit 1 ;; esac
+elif [ "$RES" != 640 ]; then echo "RES must be 640 or 1280"; exit 1; fi
 
 LINE=${LINE:-He}
 RUN=${RUN:-below}
@@ -30,7 +57,7 @@ SNAP_ABOVE=/orcd/data/mvogelsb/005/Lumina/Lumina_above_z_4p75/snapshots
 SNAP_BELOW=/orcd/data/mvogelsb/005/Lumina/Lumina_below_z_4p75/snapshots
 BASE=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL
 if [ "$RUN" = above ]; then SD=$SNAP_ABOVE; else SD=$SNAP_BELOW; fi
-if [ "$RSNAP" -le 428 ]; then REN=$BASE/Flagship_new/postprocessing/ren_640; else REN=$BASE/Flagship_below_z_4p75_new/postprocessing/ren_640; fi
+if [ "$RSNAP" -le 428 ]; then REN=$BASE/Flagship_new/postprocessing/ren_$RES; else REN=$BASE/Flagship_below_z_4p75_new/postprocessing/ren_$RES; fi
 if [ "$LINE" = H ]; then J1=$JDIR/Jalpha_H_$JSNAP.hdf5; J2=$JDIR/Jalpha_AGN_H_$JSNAP.hdf5
 else J1=$JDIR/Jalpha_He_${JSNAP}_$TR_TAG.hdf5; J2=$JDIR/Jalpha_AGN_He_${JSNAP}_$TR_TAG.hdf5; fi
 JARGS="--J $J1 --J $J2"
@@ -52,7 +79,7 @@ source ~/.bashrc
 conda activate jupyter_env
 set -eo pipefail
 cd "$SLURM_SUBMIT_DIR"
-echo "merge: $LINE, $RUN snapshot $SNAP, render $RSNAP${RSNAP_B:+ (J linear in z with $RSNAP_B)}, J $J1 $J2 $JB1 $JB2, $(date), commit $(git rev-parse --short HEAD)"
+echo "merge (RES=$RES): $LINE, $RUN snapshot $SNAP, render $RSNAP${RSNAP_B:+ (J linear in z with $RSNAP_B)}, J $J1 $J2 $JB1 $JB2, $(date), commit $(git rev-parse --short HEAD)"
 python -u test_cells_Tb.py merge --snapdir $SD --snap $SNAP --line $LINE $JARGS --render $REN --render-snap $RSNAP \
     --out $OUT_DIR --save-map
 echo "done $(date)"

@@ -37,6 +37,17 @@ TRANS_DIR=${TRANS_DIR-/orcd/data/mvogelsb/004/chcho/transmission_He_sfmask}  # H
 TR_TAG=${TR_TAG-tr_sfmask}        # suffix of those binaries and outputs; use a distinct one per transmission variant,
                            # e.g. TR_TAG=tr_sfmask with TRANS_DIR=.../transmission_He_sfmask
                            # (both can be set in the environment instead: run_opacity_1280.sh does)
+# RES=1280 (2026-12-17, the 1280^3 He production of run_he1280.sh): 'RES=1280 bash run_Jalpha_test.sh compile' builds
+# only bin/Jalpha_He_<TR_TAG> (He stars, the 1280^3 He SFR_eff compiled in) and bin/Jalpha_AGN_<TR_TAG>, with the
+# transmission of the per-cell absorbers; TR_TAG defaults to tr_cell1280 and must not be a 640 tag. The other binaries
+# (used by running and production jobs) are not rebuilt. Runs: run_Jalpha_prod.sh RES=1280 BAND=He.
+RES=${RES:-640}
+if [ "$RES" = 1280 ]; then
+    OUT=/orcd/scratch/orcd/003/chcho/SFR_eff_1280
+    TRANS_DIR=${TRANS_DIR_1280:-${HE1280_ROOT:-/orcd/scratch/orcd/003/chcho/He1280}/trans}
+    TR_TAG=${TR_TAG_1280:-tr_cell1280}
+    case $TR_TAG in tr_cell1280*) ;; *) echo "RES=1280: TR_TAG_1280 must start with tr_cell1280 (got $TR_TAG)"; exit 1 ;; esac
+elif [ "$RES" != 640 ]; then echo "RES must be 640 or 1280"; exit 1; fi
 # FFTW (single precision, with OpenMP) and HDF5 install prefixes: the directories that contain
 # include/fftw3.h and include/hdf5.h. Left empty, they are found from the loaded modules
 # (FFTW_ROOT/HDF5_ROOT-style variables, pkg-config, CMAKE_PREFIX_PATH, h5cc on PATH).
@@ -71,6 +82,14 @@ if [ "$1" = "compile" ]; then
     echo "FFTW prefix: ${FFTW_PREFIX:-not found}   HDF5 prefix: ${HDF5_PREFIX:-not found}"
     [ -n "$FFTW_PREFIX" ] && [ -n "$HDF5_PREFIX" ] || echo "WARNING: set FFTW_PREFIX / HDF5_PREFIX at the top if the compile fails"
     mkdir -p bin
+    if [ "$RES" = 1280 ]; then
+        [ -d "$OUT/He/StarFormationRate" ] || { echo "missing $OUT/He/StarFormationRate"; exit 1; }
+        mpicc -O3 -fopenmp $INC compute_Jalpha_He.c -o bin/Jalpha_He_$TR_TAG -DTRANSMISSION_DIR="\"$TRANS_DIR\"" \
+            -DZ_WEIGHTS_FILE="\"$WEIGHTS\"" -DSFR_DIR_OLD="\"$OUT/He\"" -DSFR_DIR_NEW="\"$OUT/He\"" $LIBS
+        mpicc -O3 -fopenmp $INC compute_Jalpha_AGN.c -o bin/Jalpha_AGN_$TR_TAG -DTRANSMISSION_DIR="\"$TRANS_DIR\"" $LIBS
+        echo "built bin/Jalpha_He_$TR_TAG (SFR_eff $OUT/He) and bin/Jalpha_AGN_$TR_TAG, transmission $TRANS_DIR, commit $(git rev-parse --short HEAD)"
+        exit 0
+    fi
     # no -march=native: the login node CPU may differ from the compute nodes
     mpicc -O3 -fopenmp $INC compute_Jalpha.c -o bin/Jalpha_H \
         -DZ_WEIGHTS_FILE="\"$WEIGHTS\"" $LIBS
@@ -86,6 +105,7 @@ if [ "$1" = "compile" ]; then
     exit 0
 fi
 
+[ "$RES" = 640 ] || { echo "RES=1280 is for 'compile' only: run the 1280 J with run_Jalpha_prod.sh RES=1280"; exit 1; }
 [ -n "$SLURM_ARRAY_TASK_ID" ] || { echo "submit with sbatch (or run: bash $0 compile)"; exit 1; }
 # The LuminosityAGN renders are compressed with a filter the cluster HDF5 does not have built in:
 # point HDF5 at the plugins shipped with the hdf5plugin Python package.

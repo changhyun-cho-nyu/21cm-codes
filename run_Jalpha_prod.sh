@@ -32,8 +32,11 @@ TR_TAG=${TR_TAG-tr_sfmask}
 
 # RES (2026-12-16): grid of the J maps. 640 = production (defaults below). 1280 = the ren_1280 renders and the 1280^3
 # SFR_eff of run_SFR_eff.sh; outputs go to their own directory (a 1280^3 file is 8.4 GB; 305 H snapshots x 2 codes = 5.1 TB,
-# so scratch, not /orcd/data/mvogelsb/004). SFR_OUT, J_OUT, REN_A, REN_B, MIN_FREE_GB still override. H band only:
-# bin/Jalpha_He has the 640^3 SFR_eff directories compiled in and the He-band transmission at 1280 is not decided.
+# so scratch, not /orcd/data/mvogelsb/004). SFR_OUT, J_OUT, REN_A, REN_B, MIN_FREE_GB still override.
+# BAND=He at 1280 (2026-12-17, the per-cell 1280 production of run_he1280.sh): the binaries of
+# 'RES=1280 bash run_Jalpha_test.sh compile' (TR_TAG tr_cell1280: the 1280^3 He SFR_eff and the per-cell transmission
+# compiled in), only at the renders of the He full snapshots, given in ONLY:
+#   RES=1280 BAND=He TR_TAG=tr_cell1280 ONLY="501" bash run_Jalpha_prod.sh count
 # CODES_ONLY (any RES): run only these codes of the band, e.g. CODES_ONLY=AGN_H (AGN J needs no SFR_eff). The task
 # numbering follows the list, so use the same CODES_ONLY for count, status and sbatch (sbatch passes the environment).
 #   RES=1280 BAND=H bash run_Jalpha_prod.sh count
@@ -44,7 +47,10 @@ PROD_J=/orcd/data/mvogelsb/004/chcho/Jalpha
 case $RES in
     640) ;;
     1280)
-        [ "$BAND" = H ] || { echo "RES=1280: BAND=H only (no 1280 He-band binaries or transmission yet)"; exit 1; }
+        if [ "$BAND" = He ]; then
+            case ${TR_TAG:-} in tr_cell1280*) ;; *) echo "RES=1280 BAND=He: TR_TAG must be the 1280 one (tr_cell1280), got '${TR_TAG:-}'"; exit 1 ;; esac
+            [ -n "${ONLY:-}" ] || { echo "RES=1280 BAND=He: give the renders of the He full snapshots in ONLY"; exit 1; }
+        fi
         R1280=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL
         SFR_OUT=${SFR_OUT:-/orcd/scratch/orcd/003/chcho/SFR_eff_1280}
         J_OUT=${J_OUT:-/orcd/scratch/orcd/003/chcho/Jalpha_1280}
@@ -104,7 +110,7 @@ if [ "$1" = "count" ] || [ "$1" = "status" ]; then
     echo "RES=$RES, BAND=$BAND${TR:+ ($TR_TAG)}, codes ${CODES[*]}, -> $J: ${#SNAPS[@]} snapshots of $LIST (${SNAPS[0]} .. ${SNAPS[${#SNAPS[@]}-1]}) x ${#CODES[@]} codes = $NT tasks"
     if [ "$1" = "count" ]; then
         if [ "$RES" = 1280 ]; then
-            echo "submit:  mkdir -p logs && RES=1280 BAND=$BAND${CODES_ONLY:+ CODES_ONLY=\"$CODES_ONLY\"} sbatch -p ou_mki --array=0-$((NT - 1))%10 --ntasks=5 --cpus-per-task=4 --mem=360G --time=48:00:00 run_Jalpha_prod.sh"
+            echo "submit:  mkdir -p logs && RES=1280 BAND=$BAND${TR:+ TR_TAG=$TR_TAG}${ONLY:+ ONLY=\"$ONLY\"}${CODES_ONLY:+ CODES_ONLY=\"$CODES_ONLY\"} sbatch -p ou_mki --array=0-$((NT - 1))%10 --ntasks=5 --cpus-per-task=4 --mem=360G --time=48:00:00 run_Jalpha_prod.sh"
         else
             echo "submit:  mkdir -p logs && ${CODES_ONLY:+CODES_ONLY=\"$CODES_ONLY\" }sbatch --array=0-$((NT - 1))%10 run_Jalpha_prod.sh"
         fi
@@ -139,6 +145,9 @@ case $CODE in
     H) B=bin/Jalpha_H ;;  AGN_H) B=bin/Jalpha_AGN ;;  He) B=bin/Jalpha_He$TR ;;  AGN_He) B=bin/Jalpha_AGN$TR ;;
 esac
 [ -x "$B" ] || { echo "missing $B: run 'bash run_Jalpha_test.sh compile' first${TR:+ (with TRANS_DIR set and TR_TAG=$TR_TAG)}"; exit 1; }
+if [ "$RES" = 1280 ] && [ "$CODE" = He ]; then   # the stars binary must read the 1280^3 He SFR_eff (compiled in)
+    grep -qa "$OUT/He" "$B" || { echo "$B was not built with $OUT/He: RES=1280 bash run_Jalpha_test.sh compile"; exit 1; }
+fi
 case $BAND in H) SFR_SUB="$OUT/H/All" ;; *) SFR_SUB="$OUT/He/StarFormationRate" ;; esac   # only the band's own SFR_eff
 [ -f "$SED" ] || { echo "missing $SED"; exit 1; }
 case $CODE in H|He) [ -d "$SFR_SUB" ] || { echo "check SED and OUT paths ($SFR_SUB)"; exit 1; } ;; esac   # the AGN codes read no SFR_eff

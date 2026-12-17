@@ -17,7 +17,8 @@ ren_640 Density). Number densities are comoving cm^-3 (sum N / pixel volume), as
   task : rows of the snapshot split evenly into --ntask parts. Writes <out>/cells/opgrid_SSS_TTTT.hdf5 with
          n_HI, n_HeI (1280^3, non-star-forming cells) and nH_SF (640^3, the star-forming cells' H) as float32 of
          float64 sums, float64 totals as attributes. --max-rows: timing run, no output.
-  merge: sums the task grids (float64) and writes two opacity files that compute_transmission_He.c reads:
+  merge: sums the task grids (float64) and writes two opacity files that compute_transmission_He.c reads
+         (--variants B: B1280 only, the production of 2026-12-17, without the A1280 and P comparisons):
              <out>/B1280/opacity_RRR.hdf5   only the star-forming cells transparent  (Lumina's RT)
              <out>/A1280/opacity_RRR.hdf5   the same cells, zeroed in every ren_1280 pixel with StarFormationRate > 0
                                             (the production pixel mask, on the cell deposit)
@@ -360,10 +361,15 @@ def cmd_merge(a):
     S = Snapshot(a.snapdir, a.snap)
     p_lo, p_hi, z_r, h_r, box_r, N_lo, N_hi = grid_sizes(a)
     box_cmpc = box_r / h_r / 1000.0
+    if sorted(a.variants) not in (["A", "B"], ["B"]):
+        sys.exit(f"STOP: --variants {a.variants}: 'A B' (test) or 'B' (production)")
+    if a.variants == ["B"] and (a.p1280 or a.p320):
+        sys.exit("STOP: --variants B writes no comparison: leave out --p1280 and --p320")
+    a.variants = sorted(set(a.variants))
     for p in (a.p1280, a.p320):
         if p and not os.path.exists(p):
             sys.exit(f"STOP: no {p}")
-    outs = {v: os.path.join(a.out, f"{v}{N_hi}", f"opacity_{a.render:03d}.hdf5") for v in ("A", "B")}
+    outs = {v: os.path.join(a.out, f"{v}{N_hi}", f"opacity_{a.render:03d}.hdf5") for v in a.variants}
     for p in outs.values():
         if os.path.exists(p):
             sys.exit(f"STOP: {p} exists")
@@ -432,6 +438,20 @@ def cmd_merge(a):
           f"render convention; ren_{a.res_lo} pixels with SFR > 0 hold {100 * hi_r[M_lo].sum() / hi_r.sum():.2f}%",
           flush=True)
     del hi_r, hei_r, hi_c, M_lo, hsf_lo
+
+    if a.variants == ["B"]:                        # production (2026-12-17): Lumina's rule only, no A or P comparison
+        summ = [(f"B{N_hi}",) + means(hiB, heiB)]
+        print(f"summary, z = {z_r:.4f} (comoving cm^-3; kappa = <n_HI> s_HI + <n_HeI> s_HeI at 40.8 eV, comoving cm^-1):")
+        _, mh, me, kp = summ[0]
+        print(f"  B{N_hi}: <n_HI> {mh:.5e}  <n_HeI> {me:.5e}  kappa {kp:.5e}  He I share of kappa "
+              f"{100 * SIG_HEI_408 * me / kp:.1f}%", flush=True)
+        extra = {"snap": a.snap, "render": a.render, "z_snapshot": S.z, "source": os.path.abspath(a.out),
+                 "deposit": "nearest pixel of the cell centre"}
+        write_opacity(outs["B"], hiB, heiB, z_r, box_cmpc, N_lo / N_hi, "cells, star-forming cells only transparent",
+                      extra)
+        diag_report(tf, T)
+        print("done")
+        return
 
     # A: the production pixel mask (ren_1280 StarFormationRate > 0) applied to the same cell deposit
     M = render_absorbers(p_hi, a.planes, True)
@@ -504,6 +524,8 @@ def main():
             c.add_argument("--p320", default="", help="production opacity file (opacity_He_sfmask) of the render")
             c.add_argument("--planes", type=int, default=32)
             c.add_argument("--tol-sum", type=float, default=1e-6)
+            c.add_argument("--variants", nargs="+", default=["A", "B"], choices=["A", "B"],
+                           help="fields to write; B alone (production) skips A and the P comparisons")
     a = p.parse_args()
     {"task": cmd_task, "merge": cmd_merge}[a.cmd](a)
 
