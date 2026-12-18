@@ -34,6 +34,15 @@ Frozen field (--opa-file, 2026-12-17): one opacity file is used at every distanc
 the per-cell absorbers of opacity_cells.py (B1280, 1280^3, only at full snapshots) and the production field of the
 same render (P320), so their ratios compare at the same points (same --seed). Sources are unchanged (light cone).
 
+Source dimming (--dim-file, 2026-12-18): the map T(x; r0) of compute_source_dimming.c for the same absorber field. The
+sources of J_avg are multiplied by D = T/<T>_box, the fix proposed for the J codes; J_dir keeps the undimmed sources
+and is the reference. Every r0 of the file is tested. The box-mean ratio is close to 1 by construction at R = r0 (rays
+reversed: the same pairs), so it tests only the normalisation and the other R. Whether the light is taken away at the
+right places is shown by the ratio in quarters of the points ordered by J_avg (far from ... close to the sources) and
+by its scatter, for D(x) and for the control: one constant D per source box (the emission-weighted mean of D).
+--step-frac 0.125 --step-mean resolves opaque voxels: by default T is taken at the middle of steps of half a voxel,
+which makes the light leaving an opaque voxel too weak; --step-mean averages it over the step (emission spread evenly).
+
 Usage
 -----
   python check_angular_covariance.py --snap 300 --opa .../opacity_He_sfmask --sfr .../SFR_eff/He \\
@@ -111,6 +120,7 @@ def main():
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--opa", help="opacity directory (opacity_NNN.hdf5, as used for the transmission): light cone")
     g.add_argument("--opa-file", help="one opacity file used at every distance (frozen field, as -DFROZEN_FIELD)")
+    p.add_argument("--dim-file", help="compute_source_dimming output for --opa-file: also test J_avg with dimmed sources")
     p.add_argument("--sfr", help="SFR_eff He directory (contains StarFormationRate/)")
     p.add_argument("--render", nargs="+", help="render directories with LuminosityAGN/ (searched in order)")
     p.add_argument("--zcsv", required=True, help="SFR_eff_summary.csv (snap, redshift of every snapshot)")
@@ -120,7 +130,13 @@ def main():
     p.add_argument("--kmax", type=int, default=8, help="snapshots kept per field along the light cone")
     p.add_argument("--alphas", type=float, nargs="+", default=[0.0, 1.5, 3.0])
     p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--step-frac", type=float, default=0.5, help="ray step in units of the absorber cell")
+    p.add_argument("--step-mean", action="store_true", help="T averaged over each step instead of at its middle")
     a = p.parse_args()
+    if a.dim_file and not a.opa_file:
+        sys.exit("--dim-file needs --opa-file (one frozen field)")
+    if a.dim_file and 0.0 not in a.alphas:
+        sys.exit("--dim-file needs alpha 0 in --alphas")
 
     zs = {}
     with open(a.zcsv) as f:
@@ -158,7 +174,7 @@ def main():
                 sfm = int(f.attrs.get("sf_mask", 0))
     k0 = int(np.argmin([abs(o[0] - z0) for o in opa]))
     cell_o = BOX / NO
-    ds = 0.5 * cell_o
+    ds = a.step_frac * cell_o
     nst = int(np.ceil(R_max / ds))
     R = (np.arange(nst) + 0.5) * ds
     zj = np.interp(R, rt, zt)
@@ -167,8 +183,22 @@ def main():
     fac = (1 + zj)**2 * ds * MPC_CM
     wH, wHe = sigma_HI(E2 * sc) * fac, sigma_HeI(E2 * sc) * fac
     fo = np.array([np.argmin([abs(o[0] - zz) for o in opa]) for zz in zj])
-    print(f"snap {a.snap} z = {z0:.4f}: rays to R = {R_max:.0f} cMpc (z' = {z_max:.3f}), {nst} steps of {ds:.3f} cMpc; "
+    print(f"snap {a.snap} z = {z0:.4f}: rays to R = {R_max:.0f} cMpc (z' = {z_max:.3f}), {nst} steps of {ds:.3f} cMpc"
+          f"{' (T averaged over each step)' if a.step_mean else ''}; "
           f"opacity {NO}^3 from snapshots {os_} (sf_mask {sfm}); {a.ndir} directions, {a.n_points} points")
+
+    dim, r_dim = [], []
+    if a.dim_file:
+        with h5py.File(a.dim_file, "r") as f:
+            if abs(float(f.attrs["Redshift"]) - z0) > 1e-3 or f["T"].shape[1:] != (NO, NO, NO) \
+                    or abs(float(f.attrs["BoxSize_cMpc"]) / BOX - 1) > 1e-9 or abs(float(f.attrs["E_eV"]) / E2 - 1) > 1e-6:
+                sys.exit(f"STOP: {a.dim_file} is not the n2 map of {a.opa_file}")
+            r_dim = [float(x) for x in f["r_cMpc"][()]]
+            for q, m in enumerate(f["mean_T"][()]):
+                t = f["T"][q]
+                t /= np.float32(m)
+                dim.append(t)
+        print(f"  source dimming from {a.dim_file}: r0 = " + ", ".join(f"{x:.2f}" for x in r_dim) + " cMpc")
 
     src = {}
     for kind in a.sources:
@@ -194,17 +224,41 @@ def main():
         for s in ss:
             with h5py.File(path(s), "r") as f:
                 b = np.maximum(f[dset][()].astype(np.float32), 0.0)
+            if kind == "stars" and any(not p.any() for p in np.array_split(b, 10)):    # make_SFR_eff.py fills in slabs
+                sys.exit(f"STOP: {path(s)} has empty planes (still being written?)")
             boxes.append((zs[s], b))
         fs = np.array([np.argmin([abs(b[0] - zz) for b in boxes]) for zz in zj])
         src[kind] = (boxes, fs)
         print(f"  {kind}: {boxes[0][1].shape[0]}^3 boxes from snapshots {ss}")
+
+    cst = {}                                                   # control: emission-weighted mean D of every source box
+    for kind, (boxes, fs) in src.items():
+        cst[kind] = []
+        for D in dim:
+            Ns = boxes[0][1].shape[0]
+            f = NO // Ns
+            if f * Ns != NO:
+                sys.exit(f"STOP: {kind} boxes {Ns}^3 do not divide the absorber grid {NO}^3")
+            num, den = np.zeros(len(boxes)), np.zeros(len(boxes))
+            for i in range(Ns):                                # plane by plane (D averaged to the source grid)
+                Dm = D[i * f:(i + 1) * f].reshape(f, Ns, f, Ns, f).mean(axis=(0, 2, 4), dtype=np.float64)
+                for k, b in enumerate(boxes):
+                    num[k] += (b[1][i] * Dm).sum()
+                    den[k] += b[1][i].sum(dtype=np.float64)
+            cst[kind].append(num / den)
+        if dim:
+            print(f"  {kind}: emission-weighted mean D of the z = {z0:.2f} box: " +
+                  ", ".join(f"{c[fs[0]]:.4f}" for c in cst[kind]), flush=True)
 
     rng = np.random.default_rng(a.seed)
     dirs = fib_dirs(a.ndir)
     edges = np.array([0, 5, 10, 20, 50, 100, 200, 400, 1e9])
     rbin = np.digitize(R, edges) - 1
     acc = {k: {"ion": [], "num_dir": {al: [] for al in a.alphas}, "num_avg": {al: [] for al in a.alphas},
-               "covR_n": np.zeros(len(edges) - 1), "covR_d": np.zeros(len(edges) - 1)} for k in src}
+               "covR_n": np.zeros(len(edges) - 1), "covR_d": np.zeros(len(edges) - 1),
+               "num_dim": [{al: [] for al in a.alphas} for _ in dim],
+               "num_cst": [[] for _ in dim],
+               "covR_dim": [np.zeros(len(edges) - 1) for _ in dim]} for k in src}
     t0 = time.time()
     for ip in range(a.n_points):
         x0 = rng.uniform(0, BOX, 3)
@@ -223,6 +277,10 @@ def main():
                 dtau[:, m] = opa[k][1][ix[..., 0], ix[..., 1], ix[..., 2]] * wH[m] + opa[k][2][ix[..., 0], ix[..., 1], ix[..., 2]] * wHe[m]
         tau = np.cumsum(dtau, axis=1) - 0.5 * dtau
         T = np.exp(-tau)                                                       # (ndir, nst)
+        if a.step_mean:                                                        # sinh(x)/x, x = dtau/2
+            h = np.maximum(0.5 * dtau, 1e-6)
+            T = np.exp(h - tau) * -np.expm1(-2 * h) / (2 * h)
+        dim_ray = [D[io[..., 0], io[..., 1], io[..., 2]] for D in dim]
         for kind, (boxes, fs) in src.items():
             Ns = boxes[0][1].shape[0]
             isrc = (np.floor(pos / (BOX / Ns)).astype(np.int64)) % Ns
@@ -242,6 +300,12 @@ def main():
                 A["num_avg"][al].append(float((w * e_m * T_m).sum()))
             np.add.at(A["covR_n"], rbin, eT * ds)
             np.add.at(A["covR_d"], rbin, e_m * T_m * ds)
+            for q, D in enumerate(dim_ray):
+                eD_m = (eps * D).mean(axis=0)
+                A["num_cst"][q].append(float((ds * e_m * cst[kind][q][fs] * T_m).sum()))
+                for al in a.alphas:
+                    A["num_dim"][q][al].append(float((sc**(-al) * ds * eD_m * T_m).sum()))
+                np.add.at(A["covR_dim"][q], rbin, eD_m * T_m * ds)
         if ip == 9:
             print(f"  ~{(time.time() - t0) / 10 * a.n_points / 60:.1f} min for {a.n_points} points", flush=True)
 
@@ -263,6 +327,24 @@ def main():
         print("  covariance factor <eps T>/(<eps><T>) by R [cMpc] (share of J_avg):  " +
               "  ".join(f"{edges[i]:.0f}-{edges[i + 1]:.0f}: {cov[i]:.3f} ({share[i]:.2f})"
                         for i in range(len(cov)) if np.isfinite(cov[i]) and edges[i] < R_max))
+        for q, r0 in enumerate(r_dim):
+            print(f"  dimmed sources, r0 = {r0:.2f} cMpc:")
+            for al in a.alphas:
+                d, v = np.array(A["num_dir"][al]), np.array(A["num_dim"][q][al])
+                ok = v > 0
+                r = d[ok] / v[ok]
+                print(f"    alpha {al:3.1f}, all: J_dir/J_avg(dimmed)  J-weighted {d[ok].sum() / v[ok].sum():.4f};  "
+                      f"per point median {np.median(r):.4f}, 16-84% {np.percentile(r, 16):.4f}-{np.percentile(r, 84):.4f}")
+            c = A["covR_n"] / np.where(A["covR_dim"][q] > 0, A["covR_dim"][q], np.nan)
+            print("    by R [cMpc]:  " + "  ".join(f"{edges[i]:.0f}-{edges[i + 1]:.0f}: {c[i]:.3f}"
+                                                   for i in range(len(c)) if np.isfinite(c[i]) and edges[i] < R_max))
+            d, v0 = np.array(A["num_dir"][0.0]), np.array(A["num_avg"][0.0])
+            qt = np.array_split(np.argsort(v0), 4)
+            for lab, v in (("D(x)    ", np.array(A["num_dim"][q][0.0])), ("constant", np.array(A["num_cst"][q]))):
+                r = d[v > 0] / v[v > 0]
+                print(f"    {lab}: quarters of the points by J_avg, low to high: " +
+                      "  ".join(f"{d[i].sum() / v[i].sum():.4f}" for i in qt) +
+                      f";  scatter (16-84%)/2 {0.5 * (np.percentile(r, 84) - np.percentile(r, 16)) / np.median(r):.4f}")
 
 
 if __name__ == "__main__":
