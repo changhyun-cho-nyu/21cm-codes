@@ -146,6 +146,8 @@ def vid(a):
             with h5py.File(os.path.join(a.maps, f"RIN_{names[s]}.hdf5"), "r") as f:
                 m = f["rin"][()]
         N = m.shape[0]
+        if a.grid and N != a.grid:
+            sys.exit(f"ERROR: snap {s}: {N}^3 map, expected {a.grid}^3 (--grid)")
         pos, neg, st = vid_logbins(m.ravel(), BOX_CMPC / N, a.bins)
         write_vid(pos, neg, f_vid)
         row = {"snap": s, "z": z}
@@ -178,6 +180,7 @@ def main():
     q.add_argument("--cell-root", help="instead of --maps: the gas-cell maps under <root>/cell_test*/ (z from the files)")
     q.add_argument("--out", required=True)
     q.add_argument("--bins", type=int, default=100, help="bin edges per side (the notebook used 100)")
+    q.add_argument("--grid", type=int, help="stop if a map is not grid^3")
     q.add_argument("--smin", type=int, default=0)
     q.add_argument("--smax", type=int, default=10**6)
     q.add_argument("--task", type=int, default=0)

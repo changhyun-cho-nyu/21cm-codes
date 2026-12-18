@@ -32,18 +32,24 @@ U=/orcd/data/mvogelsb/004/chcho
 R=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL
 RES=${RES:-640}                    # render grid of the x fields: 640 (production) or 1280 (ren_1280, 2026-12-16)
 OUT=${OUT:-$U/bispec_prod}
-# 1280^3 (x fields only): RES=1280 OUT=$U/bispec_1280 FIELD=xHI ... sbatch -p ou_mki --mem=360G run_bispec.sh
+# 1280^3 (x fields and the 21 cm maps): RES=1280 OUT=$U/bispec_1280 FIELD=xHI ... sbatch -p ou_mki --mem=360G run_bispec.sh
+#   FIELD=H reads the 1280^3 21 cm maps of run_21cm.sh (H_MAPS, default the scratch Tb_maps_1280/H_real_wf)
 #   (~320-340 GiB per BiFFT call: 40.1 GiB measured at 640^3 x 8; 148 B/pixel counted from the code = 289 GiB. 360G =
 #    368640 MiB fits every ou_mki node (377840-386000 MiB); 370G fits only 5 of 28. BiFFT's int pixel index holds up to
 #    2147483647 > 1280^3 = 2097152000, so 1280 is the largest grid it can take. Use a new, empty OUT: existing files
 #    are skipped whatever their grid)
 case $RES in 640|1280) ;; *) echo "RES must be 640 or 1280"; exit 1 ;; esac
-if [ "$RES" != 640 ]; then
+if [ "$RES" = 640 ]; then
+    case "$OUT ${H_MAPS:-}" in *1280*) echo "RES=640 with a 1280 directory ($OUT ${H_MAPS:-}): set RES=1280"; exit 1 ;; esac
+else
     [ "$(realpath -m "$OUT")" != "$(realpath -m "$U/bispec_prod")" ] || { echo "RES=$RES: set OUT to another directory than $U/bispec_prod"; exit 1; }
-    case ${FIELD:-} in H|He) echo "RES=$RES applies to the render x fields only, not FIELD=$FIELD"; exit 1 ;; esac
+    [ "${FIELD:-}" != He ] || { echo "RES=$RES: FIELD=He reads the gas-cell maps, not the renders"; exit 1; }
     [ "${SELFTEST:-0}" != 1 ] || { echo "RES=$RES: the selftest builds its own field (--n), RES does not apply"; exit 1; }
 fi
 DIRS="--dir-a $R/Flagship_new/postprocessing/ren_$RES --dir-b $R/Flagship_below_z_4p75_new/postprocessing/ren_$RES"
+if [ "$RES" = 1280 ] && [ "${FIELD:-}" = H ]; then
+    DIRS="$DIRS --h-maps ${H_MAPS:-/orcd/scratch/orcd/003/chcho/Tb_maps_1280/H_real_wf} --grid 1280"   # stops on another grid
+fi
 NUM_TH=${NUM_TH:-1}
 NTASK=${SLURM_ARRAY_TASK_COUNT:-1}
 

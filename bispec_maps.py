@@ -232,6 +232,8 @@ def run(a):
             sys.exit(f"ERROR: {src} header BoxSize {box_hdr} cMpc/h != --box {a.box}")
         if m.ndim != 3 or len(set(m.shape)) != 1:
             sys.exit(f"ERROR: {src}: map shape {m.shape} is not a cube")
+        if a.grid and m.shape[0] != a.grid:
+            sys.exit(f"ERROR: {src}: {m.shape[0]}^3 map, expected {a.grid}^3 (--grid)")
         if not np.all(np.isfinite(m)):
             sys.exit(f"ERROR: {src}: non-finite values in the map")
         t0 = time.time()
@@ -359,6 +361,7 @@ def main():
     q.add_argument("--kfac", type=float, nargs="+", default=[1.1], help="K_FAC (equi)")
     q.add_argument("--out", required=True)
     q.add_argument("--h-maps", default=f"{U}/Tb_maps_prod/H_real_wf")
+    q.add_argument("--grid", type=int, help="stop if a map is not grid^3")
     q.add_argument("--cell-root", default=U)
     q.add_argument("--dir-a", default=DIR_A)
     q.add_argument("--dir-b", default=DIR_B)
