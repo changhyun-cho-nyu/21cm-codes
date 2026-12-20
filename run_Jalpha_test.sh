@@ -31,6 +31,9 @@ RB=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL/Flagship_below
 SED=agn_sed_full.hdf5                                           # in the repository
 MIN_FREE_GB=20                                                  # ~1 GB per output, 16 outputs
 CONDA_ENV=jupyter_env      # has hdf5plugin: its filter plugins let the C codes read the compressed renders
+if [ -n "${ONLY_TR:-}" ] && { [ -z "${TRANS_DIR:-}" ] || [ -z "${TR_TAG:-}" ]; }; then   # before their defaults
+    echo "ONLY_TR=1 needs TRANS_DIR and TR_TAG on the command line"; exit 1
+fi
 TRANS_DIR=${TRANS_DIR-/orcd/data/mvogelsb/004/chcho/transmission_He_sfmask}  # He II-band IGM transmission (run_transmission.sh output); empty = no IGM absorption.
                            # When set: compile builds bin/Jalpha_He_tr and bin/Jalpha_AGN_tr, and the He tasks
                            # write *_tr.hdf5 (rerun only the He tasks: sbatch --array=1,3,5,7,9,11,13,15)
@@ -91,11 +94,14 @@ if [ "$1" = "compile" ]; then
         exit 0
     fi
     # no -march=native: the login node CPU may differ from the compute nodes
+    # ONLY_TR=1: only the two He binaries of TR_TAG, the others (used by running and production jobs) stay as they are
+    if [ -z "${ONLY_TR:-}" ]; then
     mpicc -O3 -fopenmp $INC compute_Jalpha.c -o bin/Jalpha_H \
         -DZ_WEIGHTS_FILE="\"$WEIGHTS\"" $LIBS
     mpicc -O3 -fopenmp $INC compute_Jalpha_He.c -o bin/Jalpha_He \
         -DZ_WEIGHTS_FILE="\"$WEIGHTS\"" -DSFR_DIR_OLD="\"$OUT/He\"" -DSFR_DIR_NEW="\"$OUT/He\"" $LIBS
     mpicc -O3 -fopenmp $INC compute_Jalpha_AGN.c -o bin/Jalpha_AGN $LIBS
+    fi
     if [ -n "$TRANS_DIR" ]; then
         mpicc -O3 -fopenmp $INC compute_Jalpha_He.c -o bin/Jalpha_He_$TR_TAG -DTRANSMISSION_DIR="\"$TRANS_DIR\"" \
             -DZ_WEIGHTS_FILE="\"$WEIGHTS\"" -DSFR_DIR_OLD="\"$OUT/He\"" -DSFR_DIR_NEW="\"$OUT/He\"" $LIBS
