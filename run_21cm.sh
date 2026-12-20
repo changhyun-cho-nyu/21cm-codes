@@ -137,6 +137,15 @@ case "$EXTRA_CFLAGS" in                                  # OUT_DIR must match th
     *)              case "$OUT_DIR" in *H_real_wf*) ;; *) echo "SPIN_MODEL=1 maps go to .../H_real_wf, not $OUT_DIR"; exit 1;; esac ;;
 esac
 mkdir -p "$OUT_DIR"
+if [ -n "$J_ARG" ]; then                                 # RES=1280: one J grid per directory, recorded in $OUT_DIR/J_RES
+    if [ ! -f "$OUT_DIR/J_RES" ]; then
+        if [ "$OUT_DIR" != "$TB_SCR" ] && ls "$OUT_DIR" | grep -q '^RIN_.*\.hdf5$'; then
+            echo "$OUT_DIR has maps but no J_RES file: their J grid is unknown"; exit 1; fi
+        T="$OUT_DIR/.J_RES.${SLURM_JOB_ID:-$$}"; echo "$J_ARG" > "$T" && mv "$T" "$OUT_DIR/J_RES"   # rename: tasks starting together
+    fi
+    [ "$(cat "$OUT_DIR/J_RES")" = "$J_ARG" ] || { echo "$OUT_DIR holds maps with J at $(cat "$OUT_DIR/J_RES")^3, not $J_ARG^3"; exit 1; }
+fi
+MIN_FREE_GB=${MIN_FREE_GB:-100}                          # stop before a map if less is free (8.4 GB per 1280^3 map, shared disk)
 
 # -------------------------
 # Snapshots List
@@ -183,6 +192,8 @@ for SNAP in "${SNAPS[@]}"; do
     # resumable: a snapshot with both outputs is skipped; outputs are written as .part and renamed on success
     if [ -f "$OUT_DIR/PS_${SNAP}.out" ] && [ -f "$OUT_DIR/RIN_${SNAP}.hdf5" ]; then echo "done already, skipped"; continue; fi
     rm -f "$OUT_DIR/PS_${SNAP}.out.part" "$OUT_DIR/RIN_${SNAP}.hdf5.part"
+    FREE_GB=$(df --output=avail -BG "$OUT_DIR" | tail -1 | tr -dc '0-9')
+    [ "${FREE_GB:-0}" -ge "$MIN_FREE_GB" ] || { echo "only ${FREE_GB:-?} GB free on $OUT_DIR (MIN_FREE_GB=$MIN_FREE_GB)"; nfail=$((nfail + 1)); break; }
     if mpirun -np 1 $BIN $SNAP $DIR $OUT_DIR/PS_${SNAP}.out.part $OUT_DIR/RIN_${SNAP}.hdf5.part 3 "$JALPHA_FILE" "$JALPHA_AGN_FILE" $J_ARG; then
         mv "$OUT_DIR/PS_${SNAP}.out.part" "$OUT_DIR/PS_${SNAP}.out"; mv "$OUT_DIR/RIN_${SNAP}.hdf5.part" "$OUT_DIR/RIN_${SNAP}.hdf5"
         echo "finished snapshot $SNAP"

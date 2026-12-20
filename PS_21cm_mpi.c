@@ -1381,7 +1381,11 @@ void output_PS(int local_n0, int local_0_start, fftw_complex *cout, fftw_complex
           fprintf(fd, "%g %g %g %g %g \n", Kval, delta, SumPower[i], (double)CountModes[i], shotnoise);
         }
     }
-  if (ThisTask == 0) fclose(fd) ;
+  if (ThisTask == 0) {
+    int bad = ferror(fd) ;
+    if (fclose(fd) != 0) bad = 1 ;
+    if (bad) { fprintf(stderr, "FATAL: writing %s failed (disk full?)\n", outputfilename); MPI_Abort(MPI_COMM_WORLD, 1); }
+  }
   free(CountModes) ;
   free(SumPower) ;
 }

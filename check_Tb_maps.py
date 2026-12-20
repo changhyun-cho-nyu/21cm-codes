@@ -84,7 +84,8 @@ def main():
                         "--tk-ref-snap0; eq27 (TK_REF_ANCHOR=0): T_CMB,0 (1+z)^2/(1+124.8) (1+delta)^(2/3)")
     p.add_argument("--tk-ref-snap0", type=int, default=0, help="anchor render snapshot (TK_REF_SNAP0)")
     p.add_argument("--tk-ref-dir0", help="render directory of the anchor snapshot (TK_REF_DIR0; default --dir)")
-    p.add_argument("--slabs", type=int, nargs="+", default=[0, 317, 636], help="first plane of each 4-plane slab")
+    p.add_argument("--slabs", type=int, nargs="+", default=None, help="first plane of each 4-plane slab "
+                   "(default 0 317 636 at 640^3; on other grids five slabs over the whole box, odd starts included)")
     p.add_argument("--nplanes", type=int, default=4)
     p.add_argument("--tol", type=float, default=1e-4, help="max |C - here| / |here| allowed per cell (float32 maps: ~1e-7)")
     a = p.parse_args()
@@ -158,6 +159,8 @@ def main():
         R0d = h5py.File(field_path(d0, "Density", a.tk_ref_snap0), "r")["Density"]
         print(f"  reference anchored per pixel to render snapshot {a.tk_ref_snap0} (z0 = {z0:.4f}) in {d0}")
 
+    if a.slabs is None:
+        a.slabs = [0, 317, 636] if N == 640 else sorted({0, N // 4 - 3, N // 2 - 3, 3 * N // 4 - 3, N - a.nplanes})
     worst, num, den, cnt = 0.0, 0.0, 0.0, 0
     for i0 in a.slabs:
         sl = slice(i0, min(N, i0 + a.nplanes))
