@@ -154,6 +154,7 @@ static void read_Jalpha_slab(const char *filename, const char *dsetname,
 
 static double hubble, MASS, LENGTH, VEL ;
 static int N, Numfiles ;
+static int N_J = 0 ;   /* grid of the J_alpha files; 0 = N (argv[8], see read_Jalpha_slab) */
 
 static int ThisTask, NTask ;
 static double totmass, totmass2, totvolume ;
@@ -214,7 +215,7 @@ int main(int argc, char **argv)
 
   if (argc < 8) {
       if (ThisTask == 0)
-          fprintf(stderr, "Usage: %s <snap> <render_dir> <PS.out> <Tb_map.hdf5> <line> <Jalpha_H.hdf5> <Jalpha_AGN_H.hdf5>\n", argv[0]);
+          fprintf(stderr, "Usage: %s <snap> <render_dir> <PS.out> <Tb_map.hdf5> <line> <Jalpha_H.hdf5> <Jalpha_AGN_H.hdf5> [<J grid>]\n", argv[0]);
       MPI_Finalize(); return 1;
   }
   int snapnum = atoi(argv[1]);
@@ -228,9 +229,25 @@ int main(int argc, char **argv)
   char jalpha_agn_filename[500];
   strcpy(jalpha_agn_filename, argv[7]); /* precomputed Jalpha_AGN_H HDF5 file */
 
+  /* optional: the grid of the J files when it is coarser than the render (640 with the 1280^3 fields) */
+  if (argc > 8) {
+      char *end8;
+      long nj = strtol(argv[8], &end8, 10);
+      if (*argv[8] == 0 || *end8 || nj < 1 || nj > 100000) {
+          if (ThisTask == 0) fprintf(stderr, "FATAL: bad J grid '%s'\n", argv[8]);
+          MPI_Abort(MPI_COMM_WORLD, 1);
+      }
+      N_J = (int)nj;
+  }
+
   int line = atoi(argv[5]);
 
   read_header(snapnum) ;
+  if (N_J == 0) N_J = N;
+  if (N % N_J) {
+      if (ThisTask == 0) fprintf(stderr, "FATAL: the render grid %d is not a multiple of the J grid %d\n", N, N_J);
+      MPI_Abort(MPI_COMM_WORLD, 1);
+  }
   if(ThisTask==0)
     {
       printf("Doing LIM PS\n") ;
@@ -699,6 +716,10 @@ int main(int argc, char **argv)
 #endif
              );
     a = H5Acreate2(dset, "content", st, sc, H5P_DEFAULT, H5P_DEFAULT); H5Awrite(a, st, u); H5Aclose(a);
+    if (N_J != N) {                       /* J_alpha files coarser than the render */
+        a = H5Acreate2(dset, "J_grid", H5T_NATIVE_INT, sc, H5P_DEFAULT, H5P_DEFAULT);
+        H5Awrite(a, H5T_NATIVE_INT, &N_J); H5Aclose(a);
+    }
     H5Tclose(st); H5Sclose(sc);
   }
 
@@ -1172,6 +1193,9 @@ static double input_data7(int i, int j, int k) { return f_HeIII[i*N*N + j*N + k]
  * read_Jalpha_slab
  * Reads the local MPI slab from a precomputed Jalpha HDF5 file.
  * Stored value = J_alpha  (xa_const, S_alpha not included).
+ * N_J < N (argv[8]): the file is on the coarser N_J^3 grid of the same box and each value is
+ * repeated over its (N/N_J)^3 render cells (J_alpha at 640^3 with the 1280^3 fields, decided
+ * 2026-12-20; check_J_res.py case B). The file must be on exactly the N_J grid.
  * ------------------------------------------------------------------ */
 static void read_Jalpha_slab(const char *filename, const char *dsetname,
                               ptrdiff_t local_n0, ptrdiff_t local_0_start,
@@ -1207,25 +1231,49 @@ static void read_Jalpha_slab(const char *filename, const char *dsetname,
     hid_t dspace = H5Dget_space(dset);
     hsize_t dm[3] = {0, 0, 0};
     if (H5Sget_simple_extent_ndims(dspace) != 3 || H5Sget_simple_extent_dims(dspace, dm, NULL) < 0
-        || dm[0] != (hsize_t)N || dm[1] != (hsize_t)N || dm[2] != (hsize_t)N) {
-        if (ThisTask == 0) fprintf(stderr, "FATAL: %s in %s is not %d^3\n", dsetname, filename, N);
+        || dm[0] != (hsize_t)N_J || dm[1] != (hsize_t)N_J || dm[2] != (hsize_t)N_J) {
+        if (ThisTask == 0) fprintf(stderr, "FATAL: %s in %s is not %d^3\n", dsetname, filename, N_J);
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
 
-    hsize_t start[3] = {local_0_start, 0, 0};
-    hsize_t count[3] = {local_n0,      N, N};
+    const int nrep = N / N_J;                                  /* render cells per J cell and side */
+    ptrdiff_t p0 = local_0_start / nrep;                       /* J planes p0 .. p0+np-1 cover this slab */
+    ptrdiff_t np = local_n0 > 0 ? (local_0_start + local_n0 - 1) / nrep - p0 + 1 : 0;
+    double *Jread = Jalpha;                                    /* same grid: straight into the slab */
+    if (nrep > 1) {
+        Jread = malloc(((size_t)np * N_J * N_J + 1) * sizeof(double));
+        if (!Jread) {
+            fprintf(stderr, "Task %d: failed to alloc the %d^3 J_alpha slab\n", ThisTask, N_J);
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
+    }
+    hsize_t start[3] = {p0, 0,   0};
+    hsize_t count[3] = {np, N_J, N_J};
     H5Sselect_hyperslab(dspace, H5S_SELECT_SET, start, NULL, count, NULL);
     hid_t memspace = H5Screate_simple(3, count, NULL);
 
     hid_t xfer = H5Pcreate(H5P_DATASET_XFER);
     H5Pset_dxpl_mpio(xfer, H5FD_MPIO_COLLECTIVE);
-    if (H5Dread(dset, H5T_NATIVE_DOUBLE, memspace, dspace, xfer, Jalpha) < 0) {
+    if (H5Dread(dset, H5T_NATIVE_DOUBLE, memspace, dspace, xfer, Jread) < 0) {
         if (ThisTask == 0) fprintf(stderr, "FATAL: cannot read %s from %s\n", dsetname, filename);
         MPI_Abort(MPI_COMM_WORLD, 1);
     }
     H5Pclose(xfer);
     if (ThisTask == 0)
         printf("J_alpha %s:%s  (z = %.4f, render z = %.4f)\n", filename, dsetname, zJ, z_render);
+
+    if (nrep > 1) {
+        #pragma omp parallel for schedule(static)
+        for (ptrdiff_t i = 0; i < local_n0; ++i) {
+            const double *Jp = Jread + (size_t)((local_0_start + i) / nrep - p0) * N_J * N_J;
+            for (int j = 0; j < N; ++j)
+                for (int k = 0; k < N; ++k)
+                    Jalpha[((size_t)i * N + j) * N + k] = Jp[(size_t)(j / nrep) * N_J + k / nrep];
+        }
+        free(Jread);
+        if (ThisTask == 0)
+            printf("  on the %d^3 grid: each value repeated over %d^3 cells of the %d^3 render\n", N_J, nrep, N);
+    }
 
     H5Sclose(memspace); H5Sclose(dspace);
     H5Dclose(dset);     H5Fclose(file);

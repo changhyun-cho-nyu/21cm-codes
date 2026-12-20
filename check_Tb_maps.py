@@ -136,6 +136,19 @@ def main():
     if rin.shape != (N, N, N):
         sys.exit(f"ERROR: {a.rin} has shape {rin.shape}")
     print(f"  map {a.rin}: content = {rf[rin.name].attrs.get('content', b'?')}")
+    NJ = int(rf[rin.name].attrs.get("J_grid", N))     # grid of the J files the C code read (coarser: values repeated)
+    for dd in Jd:
+        if dd.shape != (NJ,) * 3 or N % NJ:
+            sys.exit(f"ERROR: {dd.file.filename} has shape {dd.shape}, the map was made with J on the {NJ}^3 grid")
+    if NJ != N:
+        print(f"  J on the {NJ}^3 grid, each value repeated over {N // NJ}^3 cells")
+
+    def read_J(dd, sl):
+        if NJ == N:
+            return dd[sl].astype(np.float64)
+        ii = np.arange(sl.start, sl.stop) // (N // NJ)
+        j = np.arange(N) // (N // NJ)
+        return dd[ii[0]:ii[-1] + 1].astype(np.float64)[ii - ii[0]][:, j][:, :, j]
 
     if a.tk_ref is not None and a.tk_ref_anchor == "pixel":
         d0 = a.tk_ref_dir0 or d
@@ -153,7 +166,7 @@ def main():
         xHII = fld(ts["HII"])[sl].astype(np.float64)
         fII = fld(ts["HeII"])[sl].astype(np.float64)
         fIII = fld(ts["HeIII"])[sl].astype(np.float64)
-        J = sum(dd[sl].astype(np.float64) for dd in Jd)
+        J = sum(read_J(dd, sl) for dd in Jd)
         nH = X_H * rho * rho_unit * (1.0 + z)**3 / M_H                     # proper cm^-3
         if a.tk_ref is not None:
             if a.line != "H":

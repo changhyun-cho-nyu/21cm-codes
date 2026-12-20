@@ -33,7 +33,7 @@ R=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL
 RES=${RES:-640}                    # render grid of the x fields: 640 (production) or 1280 (ren_1280, 2026-12-16)
 OUT=${OUT:-$U/bispec_prod}
 # 1280^3 (x fields and the 21 cm maps): RES=1280 OUT=$U/bispec_1280 FIELD=xHI ... sbatch -p ou_mki --mem=360G run_bispec.sh
-#   FIELD=H reads the 1280^3 21 cm maps of run_21cm.sh (H_MAPS, default the scratch Tb_maps_1280/H_real_wf)
+#   FIELD=H reads the 1280^3 21 cm maps of run_21cm.sh (H_MAPS, default Tb_maps_1280/H_real_wf, 640^3 J)
 #   (~320-340 GiB per BiFFT call: 40.1 GiB measured at 640^3 x 8; 148 B/pixel counted from the code = 289 GiB. 360G =
 #    368640 MiB fits every ou_mki node (377840-386000 MiB); 370G fits only 5 of 28. BiFFT's int pixel index holds up to
 #    2147483647 > 1280^3 = 2097152000, so 1280 is the largest grid it can take. Use a new, empty OUT: existing files
@@ -48,7 +48,7 @@ else
 fi
 DIRS="--dir-a $R/Flagship_new/postprocessing/ren_$RES --dir-b $R/Flagship_below_z_4p75_new/postprocessing/ren_$RES"
 if [ "$RES" = 1280 ] && [ "${FIELD:-}" = H ]; then
-    DIRS="$DIRS --h-maps ${H_MAPS:-/orcd/scratch/orcd/003/chcho/Tb_maps_1280/H_real_wf} --grid 1280"   # stops on another grid
+    DIRS="$DIRS --h-maps ${H_MAPS:-$U/Tb_maps_1280/H_real_wf} --grid 1280"   # stops on another grid
 fi
 NUM_TH=${NUM_TH:-1}
 NTASK=${SLURM_ARRAY_TASK_COUNT:-1}

@@ -29,7 +29,7 @@ Usage (from the repository directory on ORCD; ~1 min per map):
   python make_subbox_vid.py --line He --snap 116 --cell-root /orcd/data/mvogelsb/004/chcho \
          --ref /orcd/data/mvogelsb/004/chcho/VID/He_cell --out /orcd/data/mvogelsb/004/chcho/VID/subbox
 1280^3 21 cm map (2026-12-18; in a job with --mem=64G, not on the login node) -> VID/subbox/H_177_1280:
-  python make_subbox_vid.py --line H --snap 177 --maps /orcd/scratch/orcd/003/chcho/Tb_maps_1280/H_real_wf \
+  python make_subbox_vid.py --line H --snap 177 --maps /orcd/data/mvogelsb/004/chcho/Tb_maps_1280/H_real_wf \
          --ref /orcd/data/mvogelsb/004/chcho/VID/H_wf_1280 --out /orcd/data/mvogelsb/004/chcho/VID/subbox
 """
 import argparse
