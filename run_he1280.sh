@@ -10,7 +10,7 @@
 #
 # 1280^3 production of the 3.46 cm gas-cell maps with Lumina's absorber rule (user, 2026-12-17; JALPHA_NOTES 4.5):
 # the He II Lyman-band absorbers from the gas cells, only the star-forming cells transparent (B1280 of the snapshot-136
-# test, run_opacity_1280.sh), at the full snapshots with He J (48 .. 158; 36 has J = 0). Everything on scratch, $ROOT.
+# test, run_opacity_1280.sh), at the full snapshots with He J (48 .. 158; 36 has J = 0). Everything in $ROOT.
 # This script makes the absorbers; the other steps use the existing scripts with RES=1280:
 #   1. absorbers   SNAP=... MODE=cells sbatch --mem=64G  --time=12:00:00 --array=0-15 run_he1280.sh
 #                  SNAP=... MODE=merge sbatch --mem=128G --time=6:00:00  run_he1280.sh   (after the cells job)
@@ -24,13 +24,13 @@
 #                                     # $ROOT/opacity/B1280, not recomputed (keep opacity_1280/snap_136/B1280)
 #   bash run_he1280.sh table          # the snapshot -> render pairs, and which steps have their outputs
 # Scratch has a personal quota (about 1 TB, reached 2026-12-19; df does not show it). New output goes to
-# /orcd/data/mvogelsb/004/chcho/He1280 (user, 2026-12-19): $ROOT on scratch is a link to it, the files written before
-# stay in He1280_scratch and are linked one by one.
+# $ROOT on /orcd/data/mvogelsb/004 (user, 2026-12-19); the files written before stay in He1280_scratch on scratch and
+# are linked one by one from $ROOT.
 # Some tasks again: REDO=1 SNAP=... MODE=cells sbatch ... --array=0-2,7 run_he1280.sh (finished tasks refuse to run)
 # Disk: the cell task files are 16 x 18 GB = 290 GB per snapshot (kept until the merge output is checked); one B1280
 # file is 15.6 GB. Load nothing extra: the python environment as for the other gas-cell jobs.
 
-ROOT=${HE1280_ROOT:-/orcd/scratch/orcd/003/chcho/He1280}
+ROOT=${HE1280_ROOT:-/orcd/data/mvogelsb/004/chcho/He1280}
 NTASK=16
 CONDA_ENV=jupyter_env
 # full snapshot -> render at the same z: the render_snap of the production scans (cell_test_SSS/scan_*, checked

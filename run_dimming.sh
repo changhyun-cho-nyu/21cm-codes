@@ -21,13 +21,13 @@
 #   MODE=check SRC=stars sbatch --cpus-per-task=4 --mem=180G --time=1-00:00:00 --dependency=afterok:$j:<SFR job> run_dimming.sh
 # The modules come from ~/.bashrc, the python environment is the one of the other checks.
 
-ROOT=${HE1280_ROOT:-/orcd/scratch/orcd/003/chcho/He1280}
+ROOT=${HE1280_ROOT:-/orcd/data/mvogelsb/004/chcho/He1280}
 RENDER=501
 RADII="2 5 10 20"                                  # r0 [cMpc] to test; one is then chosen for the J codes
 N_POINTS=${N_POINTS:-10000}
 OPA=$ROOT/opacity/B1280/opacity_$RENDER.hdf5
 DIM=$ROOT/dimming/dimming_n2_$RENDER.hdf5
-SFR=/orcd/scratch/orcd/003/chcho/SFR_eff_1280/He
+SFR=/orcd/data/mvogelsb/004/chcho/SFR_eff_1280/He      # finished there with RESUME_FROM (2026-12-20)
 ZCSV=/orcd/data/mvogelsb/004/chcho/SFR_eff/SFR_eff_summary.csv
 T=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL
 RA=$T/Flagship_new/postprocessing/ren_1280

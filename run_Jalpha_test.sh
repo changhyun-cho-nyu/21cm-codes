@@ -43,8 +43,8 @@ TR_TAG=${TR_TAG-tr_sfmask}        # suffix of those binaries and outputs; use a 
 # (used by running and production jobs) are not rebuilt. Runs: run_Jalpha_prod.sh RES=1280 BAND=He.
 RES=${RES:-640}
 if [ "$RES" = 1280 ]; then
-    OUT=/orcd/scratch/orcd/003/chcho/SFR_eff_1280
-    TRANS_DIR=${TRANS_DIR_1280:-${HE1280_ROOT:-/orcd/scratch/orcd/003/chcho/He1280}/trans}
+    OUT=/orcd/data/mvogelsb/004/chcho/SFR_eff_1280      # He only, finished there with RESUME_FROM (2026-12-20)
+    TRANS_DIR=${TRANS_DIR_1280:-${HE1280_ROOT:-/orcd/data/mvogelsb/004/chcho/He1280}/trans}
     TR_TAG=${TR_TAG_1280:-tr_cell1280}
     case $TR_TAG in tr_cell1280*) ;; *) echo "RES=1280: TR_TAG_1280 must start with tr_cell1280 (got $TR_TAG)"; exit 1 ;; esac
 elif [ "$RES" != 640 ]; then echo "RES must be 640 or 1280"; exit 1; fi

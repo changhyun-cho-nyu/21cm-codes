@@ -50,6 +50,7 @@ case $RES in
         if [ "$BAND" = He ]; then
             case ${TR_TAG:-} in tr_cell1280*) ;; *) echo "RES=1280 BAND=He: TR_TAG must be the 1280 one (tr_cell1280), got '${TR_TAG:-}'"; exit 1 ;; esac
             [ -n "${ONLY:-}" ] || { echo "RES=1280 BAND=He: give the renders of the He full snapshots in ONLY"; exit 1; }
+            SFR_OUT=${SFR_OUT:-/orcd/data/mvogelsb/004/chcho/SFR_eff_1280}      # He only, finished there (2026-12-20)
         fi
         R1280=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL
         SFR_OUT=${SFR_OUT:-/orcd/scratch/orcd/003/chcho/SFR_eff_1280}
