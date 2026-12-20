@@ -795,6 +795,9 @@ static double eps_mix(const SpecTable *st, double nu, double z) {
     return F_ESC_STAR_HE * s;
 }
 
+#include "jalpha_transmission.h"   /* optional IGM transmission (-DTRANSMISSION_DIR) */
+#include "jalpha_source_transmission.h"   /* the absorption from each source outwards (environment: SRC_TRANS_DIR) */
+
 /* =========================================================================
  * FFT spherical-shell averaging
  *
@@ -833,7 +836,8 @@ static double Si_over_x(double x) {
     return s;
 }
 
-static void smooth_shell(const float *sfr_in, const float *dim, float *sfr_out,   /* dim: factor per voxel, or NULL */
+/* st, m_att: source transmission of this shell (or NULL) and the box mean of the attenuated source */
+static void smooth_shell(const float *sfr_in, const SrcTrans *st, double *m_att, float *sfr_out,
                          int N, double box_mpc, double R_lo, double R_hi,
                          fftwf_plan plan_r2c, fftwf_plan plan_c2r,
                          fftwf_complex *work_k, float *work_r) {
@@ -860,10 +864,8 @@ static void smooth_shell(const float *sfr_in, const float *dim, float *sfr_out, 
         Wm[m] = (float)(W*norm);
     }
 
-    if (dim) {
-        #pragma omp parallel for num_threads(N_OMP)
-        for (long i = 0; i < N3; i++) work_r[i] = sfr_in[i] * dim[i];
-    } else memcpy(work_r, sfr_in, N3*sizeof(float));
+    if (st) m_att[0] = st_multiply(sfr_in, st, work_r, N3, &m_att[1]);
+    else memcpy(work_r, sfr_in, N3*sizeof(float));
     fftwf_execute(plan_r2c);
 
     #pragma omp parallel for collapse(3) num_threads(N_OMP)
@@ -889,8 +891,6 @@ static void smooth_shell(const float *sfr_in, const float *dim, float *sfr_out, 
  * Units: photons s^-1 cm^-2 Hz^-1 sr^-1
  * ========================================================================= */
 
-#include "jalpha_transmission.h"   /* optional IGM transmission (-DTRANSMISSION_DIR) */
-#include "jalpha_dimming.h"        /* optional source dimming (environment: DIM_DIR, DIM_R0) */
 #define N_SUB_SCALAR 16            /* sub-steps per snapshot interval in the scalar check */
 static double snap_mean_val[N_SNAPS];
 static int    snap_mean_ok[N_SNAPS];
@@ -965,7 +965,7 @@ static void write_output(const char *outfile, const float *J,
         hid_t at = H5Acreate(did, "IGM_transmission", st1, sc, H5P_DEFAULT, H5P_DEFAULT);
         H5Awrite(at, st1, tr); H5Aclose(at); H5Tclose(st1);
     }
-    dim_write_attrs(did);
+    st_write_attr(did);
     hid_t a = H5Acreate(did,"Units",str_t,sc,H5P_DEFAULT,H5P_DEFAULT);
     { char u[64] = "photons s^-1 cm^-2 Hz^-1 sr^-1"; H5Awrite(a,str_t,u); }   /* 64-byte buffer, as the type says */
     H5Aclose(a);
@@ -1049,7 +1049,8 @@ int main(int argc, char **argv) {
 #else
     if (rank==0) printf("  IGM transmission: none (compile with -DTRANSMISSION_DIR to include IGM absorption)\n");
 #endif
-    dim_init(snap_target, z_obs, box_mpc, rank);
+
+    st_init(snap_target, z_obs, box_mpc, rank);
 
     if (rank==0) printf("\nLoading BPASS spectrum...\n");
     SpecTable st = load_spectrum(rank);
@@ -1093,6 +1094,7 @@ int main(int argc, char **argv) {
     if (rank==0) printf("\nComputing J_alpha_He partial boxes...\n");
 
     int n_shells_done = 0;
+    double J_att_local = 0.0;                                /* mean J from the attenuated sources of every shell */
 
     for (int n = 2; n <= N_MAX; n++) {
 
@@ -1109,10 +1111,8 @@ int main(int argc, char **argv) {
         double R_min = box_mpc / N;
 #ifdef TRANSMISSION_DIR
         int tr_g = (n == 2) ? 0 : 1;
-        trans_need(tr_g, R_max);
+        if (ST_ON) st_need(tr_g, R_max); else trans_need(tr_g, R_max);
 #endif
-        int dim_g = (n == 2) ? 0 : 1;
-        dim_need(dim_g, N);
 
         printf("  rank %d: n=%2d  f_rec=%.4f  z_max=%.3f  R_max=%.1f Mpc\n",
                rank, n, frec, z_max, R_max);
@@ -1148,17 +1148,24 @@ int main(int argc, char **argv) {
             float *sfr_z = cache_get(&cache, z_prime, rank);
 
             /* Average over the shell R_lo < r < R_hi */
-            smooth_shell(sfr_z, DIM_D[dim_g], sfr_smooth,
+            const SrcTrans *src_t = st_at(R_mid, N);  double m_att[2] = {0.0, 0.0};
+            smooth_shell(sfr_z, src_t, m_att, sfr_smooth,
                          N, box_mpc, R_lo, R_hi,
                          plan_r2c, plan_c2r, work_k, work_r);
 #ifdef TRANSMISSION_DIR
-            trans_apply(tr_g, R_mid, sfr_smooth, N);   /* IGM absorption from R_mid to each voxel */
+            if (!ST_ON) trans_apply(tr_g, R_mid, sfr_smooth, N);   /* IGM absorption from R_mid to each voxel */
 #endif
 
             #pragma omp parallel for num_threads(N_OMP)
             for (long i=0; i<N3; i++)
                 J_partial[i] += (float)(prefac * (double)sfr_smooth[i]);
 
+            if (src_t) {
+                J_att_local += prefac * m_att[0];
+                if (is % (N_SHELLS/20) == 0)
+                    printf("    n=%2d R = %7.2f cMpc z' = %.4f: light left %.4f (box-mean gas %.4f)\n",
+                           n, R_mid, z_prime, m_att[1] > 0 ? m_att[0]/m_att[1] : 0.0, src_t->mean);
+            }
             n_shells_done++;
         }
     }
@@ -1166,6 +1173,8 @@ int main(int argc, char **argv) {
     printf("  rank %d: %d shells done\n", rank, n_shells_done);
     MPI_Barrier(MPI_COMM_WORLD);
 
+    double J_att = 0.0;
+    MPI_Reduce(&J_att_local, &J_att, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
     float *J_total = NULL;
     if (rank==0) {
         J_total = fftwf_malloc(N3 * sizeof(float));
@@ -1237,14 +1246,6 @@ int main(int argc, char **argv) {
                 int sl, sh; find_bracket(zm, &sl, &sh);       /* cache_get loaded both when sl != sh */
                 double m_lo = snap_mean_of(sl, cache.box_lo, N3);
                 double m_hi = (sh == sl) ? m_lo : snap_mean_of(sh, cache.box_hi, N3);
-                double q_lo = 1.0, q_hi = 1.0;                /* mean dimming of the sources in the two snapshots */
-                if (DIM_ON) {
-                    int g = (n == 2) ? 0 : 1;
-                    dim_need(g, N);
-                    double a = dim_mean_of(g, sl, cache.box_lo, N3);
-                    double b = (sh == sl) ? a : dim_mean_of(g, sh, cache.box_hi, N3);
-                    q_lo = m_lo > 0 ? a / m_lo : 1.0;  q_hi = m_hi > 0 ? b / m_hi : 1.0;
-                }
                 for (int ss = 0; ss < N_SUB_SCALAR; ss++) {  /* box mean is linear in z between snapshots */
                     double zs = z1 + (ss + 0.5) * dz2 / N_SUB_SCALAR;
                     double sfr_mean = (sh == sl) ? m_lo
@@ -1257,12 +1258,7 @@ int main(int argc, char **argv) {
                                  * sfr_mean * SFR_UNIT / MP_CGS * dz2 / N_SUB_SCALAR;
                     J_scalar += dJ;
 #ifdef TRANSMISSION_DIR
-                    double dim_s = 1.0;                       /* <source x D>/<source> at zs */
-                    if (DIM_ON && sfr_mean > 0.0) {
-                        double u = (sh == sl) ? 0.0 : (zs - snap_redshifts[sl]) / (snap_redshifts[sh] - snap_redshifts[sl]);
-                        dim_s = ((1.0 - u) * m_lo * q_lo + u * m_hi * q_hi) / sfr_mean;
-                    }
-                    J_scalar_att += dJ * dim_s * trans_mean(n == 2 ? 0 : 1, comoving_Mpc(z_obs, zs, 60));
+                    J_scalar_att += dJ * trans_mean(n == 2 ? 0 : 1, comoving_Mpc(z_obs, zs, 60));
 #endif
                 }
             }
@@ -1273,13 +1269,12 @@ int main(int argc, char **argv) {
         printf("  J_max    = %.6e\n", J_max);
         printf("  J_scalar = %.6e\n", J_scalar);
 #ifdef TRANSMISSION_DIR
+        if (ST_ON) J_scalar_att = J_att;                 /* absorbed source by source, not with the box mean */
         J_SCALAR_ATT = J_scalar_att;
-        printf("  J_scalar with box-mean transmission = %.6e\n", J_scalar_att);
+        printf("  %s = %.6e\n", ST_ON ? "J_scalar, light of each source absorbed on its way" : "J_scalar with box-mean transmission", J_scalar_att);
         printf("  attenuation <J>/J_unattenuated = %.6f\n", (J_scalar>0) ? J_mean/J_scalar : 0.0);
         printf("  ratio    = %.6f  (J_mean / J_scalar_att: 1 if transmission and sources are uncorrelated)\n",
                (J_scalar_att>0) ? J_mean/J_scalar_att : 0.0);
-        if (DIM_ON) printf("  (source dimming: J_scalar_att includes the mean dimming of the sources)\n");
-        dim_report(snap_mean_val, snap_redshifts);
 #else
         (void)J_scalar_att;
         printf("  ratio    = %.6f  (should be ~1.0)\n",
