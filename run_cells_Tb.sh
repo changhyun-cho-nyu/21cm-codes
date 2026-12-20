@@ -44,12 +44,14 @@ if [ "$RES" = 1280 ]; then
     JSNAP=${JSNAP:-$RSNAP}
     [ "$JSNAP" = "$RSNAP" ] || [ "$JSNAP" = none ] || { echo "RES=1280: JSNAP must be RSNAP ($RSNAP) or none"; exit 1; }
     [ "$JSNAP" != none ] || [ "$SNAP" = 36 ] || { echo "RES=1280: J = 0 (JSNAP=none) only for snapshot 36 (no He J above z = 10.01)"; exit 1; }
-    JDIR=${JDIR:-/orcd/scratch/orcd/003/chcho/Jalpha_1280}
+    JDIR=${JDIR:-/orcd/data/mvogelsb/004/chcho/Jalpha_1280}
     TR_TAG=${TR_TAG:-tr_cell1280}
     case $TR_TAG in tr_cell1280*) ;; *) echo "RES=1280: TR_TAG must be the 1280 one (tr_cell1280)"; exit 1 ;; esac
     OUT_DIR=${OUT_DIR:-${HE1280_ROOT:-/orcd/data/mvogelsb/004/chcho/He1280}/cells_$SNAP}
-    case "$(realpath -m "$OUT_DIR")" in /orcd/data/mvogelsb/004/chcho/*)
-        echo "RES=1280: OUT_DIR must not be under /orcd/data/mvogelsb/004/chcho (the 640^3 production maps)"; exit 1 ;; esac
+    case "$(realpath -m "$OUT_DIR")" in
+        /orcd/data/mvogelsb/004/chcho/He1280/?*) ;;
+        /orcd/data/mvogelsb/004/chcho/*)
+            echo "RES=1280: under /orcd/data/mvogelsb/004/chcho OUT_DIR must be in He1280/ (elsewhere: the 640^3 production maps)"; exit 1 ;; esac
 elif [ "$RES" != 640 ]; then echo "RES must be 640 or 1280"; exit 1; fi
 
 LINE=${LINE:-He}
