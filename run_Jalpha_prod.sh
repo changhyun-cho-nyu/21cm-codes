@@ -42,6 +42,11 @@ TR_TAG=${TR_TAG-tr_sfmask}
 #   RES=1280 BAND=H bash run_Jalpha_prod.sh count
 #   RES=1280 BAND=H sbatch -p ou_mki --array=0-<N-1>%<k> --ntasks=5 --cpus-per-task=4 --mem=360G --time=48:00:00 run_Jalpha_prod.sh
 #   (the layout of the 1280 test, job 32704730: 297-300 GB, 4.4-5.3 h per stellar H map)
+# Source dimming of the He band (jalpha_dimming.h, 2026-12-20; JALPHA_NOTES 4.5): DIM_R0=<r0 in cMpc> with DIM_DIR=<directory
+# of dimming_n2_NNN.hdf5 and dimming_n4_NNN.hdf5> (run_dimming.sh); the J files then end in _d<r0>. RES=1280 BAND=He needs
+# DIM_R0 = a radius or none; RES=640 also needs DIM_DIR. One or two more boxes per rank: 'count' prints 4 ranks (1280^3,
+# 360G) or 8 ranks (640^3). The gas-cell scripts read the dimmed files with TR_TAG=<tag>_d<r0>, e.g. tr_cell1280_d5.
+GIVEN=""; for v in SFR_OUT J_OUT REN_A REN_B DIM_DIR HE1280_ROOT; do [ -z "${!v:-}" ] || GIVEN="$GIVEN $v"; done
 RES=${RES:-640}
 PROD_J=/orcd/data/mvogelsb/004/chcho/Jalpha
 case $RES in
@@ -86,6 +91,18 @@ case $BAND in
     He) LIST=run_3cm.sh;  CODES=(He AGN_He); TR=${TR_TAG:+_$TR_TAG} ;;
     *)  echo "BAND must be H or He"; exit 1 ;;
 esac
+DTAG=""; DR=${DIM_R0:-}
+if [ "$BAND" = He ]; then
+    [ "$RES" != 1280 ] || [ -n "${DIM_R0:-}" ] || { echo "RES=1280 BAND=He: set DIM_R0 (the dimming radius in cMpc, or none)"; exit 1; }
+    if [ -n "${DIM_R0:-}" ] && [ "$DIM_R0" != none ]; then
+        [[ $DIM_R0 =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "DIM_R0 must be a radius in cMpc or none (got $DIM_R0)"; exit 1; }
+        DIM_R0=$(printf %g "$DIM_R0"); DR=$DIM_R0          # 5.0 -> 5: one file name per radius
+        [ "$RES" = 1280 ] || [ -n "${DIM_DIR:-}" ] || { echo "RES=$RES with DIM_R0: set DIM_DIR (maps of the absorbers of TR_TAG=$TR_TAG)"; exit 1; }
+        [ -n "$TR" ] || { echo "DIM_R0 needs the transmission (TR_TAG)"; exit 1; }
+        export DIM_DIR=${DIM_DIR:-${HE1280_ROOT:-/orcd/data/mvogelsb/004/chcho/He1280}/dimming} DIM_R0
+        DTAG=_d$DIM_R0
+    else unset DIM_DIR DIM_R0; fi
+else unset DIM_DIR DIM_R0; fi
 if [ -n "${CODES_ONLY:-}" ]; then
     seen=" "
     for c in $CODES_ONLY; do
@@ -103,18 +120,20 @@ outfile() {   # $1 snap, $2 code
     case $2 in
         H)      echo "$J/Jalpha_H_$1.hdf5" ;;
         AGN_H)  echo "$J/Jalpha_AGN_H_$1.hdf5" ;;
-        He)     echo "$J/Jalpha_He_$1$TR.hdf5" ;;
-        AGN_He) echo "$J/Jalpha_AGN_He_$1$TR.hdf5" ;;
+        He)     echo "$J/Jalpha_He_$1$TR$DTAG.hdf5" ;;
+        AGN_He) echo "$J/Jalpha_AGN_He_$1$TR$DTAG.hdf5" ;;
     esac
 }
 
 if [ "$1" = "count" ] || [ "$1" = "status" ]; then
-    echo "RES=$RES, BAND=$BAND${TR:+ ($TR_TAG)}, codes ${CODES[*]}, -> $J: ${#SNAPS[@]} snapshots of $LIST (${SNAPS[0]} .. ${SNAPS[${#SNAPS[@]}-1]}) x ${#CODES[@]} codes = $NT tasks"
+    echo "RES=$RES, BAND=$BAND${TR:+ ($TR_TAG)}, codes ${CODES[*]}${DTAG:+, source dimming r0 = $DR cMpc from $DIM_DIR}, -> $J: ${#SNAPS[@]} snapshots of $LIST (${SNAPS[0]} .. ${SNAPS[${#SNAPS[@]}-1]}) x ${#CODES[@]} codes = $NT tasks"
     if [ "$1" = "count" ]; then
+        V="RES=$RES BAND=$BAND${TR:+ TR_TAG=$TR_TAG}${ONLY:+ ONLY=\"$ONLY\"}${CODES_ONLY:+ CODES_ONLY=\"$CODES_ONLY\"}${DR:+ DIM_R0=$DR}"
+        for v in $GIVEN; do V="$V $v=${!v}"; done       # the paths that were set by hand: the job needs them too
         if [ "$RES" = 1280 ]; then
-            echo "submit:  mkdir -p logs && RES=1280 BAND=$BAND${TR:+ TR_TAG=$TR_TAG}${ONLY:+ ONLY=\"$ONLY\"}${CODES_ONLY:+ CODES_ONLY=\"$CODES_ONLY\"} sbatch -p ou_mki --array=0-$((NT - 1))%10 --ntasks=5 --cpus-per-task=4 --mem=360G --time=48:00:00 run_Jalpha_prod.sh"
+            echo "submit:  mkdir -p logs && $V sbatch -p ou_mki --array=0-$((NT - 1))%10 --ntasks=$([ -n "$DTAG" ] && echo 4 || echo 5) --cpus-per-task=4 --mem=360G --time=48:00:00 run_Jalpha_prod.sh"
         else
-            echo "submit:  mkdir -p logs && ${CODES_ONLY:+CODES_ONLY=\"$CODES_ONLY\" }sbatch --array=0-$((NT - 1))%10 run_Jalpha_prod.sh"
+            echo "submit:  mkdir -p logs && $V sbatch --array=0-$((NT - 1))%10${DTAG:+ --ntasks=8} run_Jalpha_prod.sh"
         fi
         echo "disk:    ~$(( NT * (RES == 1280 ? 84 : 11) / 10 )) GB in $J;  $(df -h --output=avail "$(dirname "$J")" | tail -1 | tr -d ' ') free"
     else
@@ -149,6 +168,12 @@ esac
 [ -x "$B" ] || { echo "missing $B: run 'bash run_Jalpha_test.sh compile' first${TR:+ (with TRANS_DIR set and TR_TAG=$TR_TAG)}"; exit 1; }
 if [ "$RES" = 1280 ] && [ "$CODE" = He ]; then   # the stars binary must read the 1280^3 He SFR_eff (compiled in)
     grep -qa "$OUT/He" "$B" || { echo "$B was not built with $OUT/He: RES=1280 bash run_Jalpha_test.sh compile"; exit 1; }
+fi
+if [ -n "$DTAG" ]; then                          # the dimming maps of this snapshot, and a binary that knows them
+    for g in n2 n4; do
+        [ -s "$DIM_DIR/dimming_${g}_$(printf %03d $SNAP).hdf5" ] || { echo "missing $DIM_DIR/dimming_${g}_$(printf %03d $SNAP).hdf5 (run_dimming.sh)"; exit 1; }
+    done
+    grep -qa DIM_R0 "$B" || { echo "$B was built before the source dimming: compile it again"; exit 1; }
 fi
 case $BAND in H) SFR_SUB="$OUT/H/All" ;; *) SFR_SUB="$OUT/He/StarFormationRate" ;; esac   # only the band's own SFR_eff
 [ -f "$SED" ] || { echo "missing $SED"; exit 1; }

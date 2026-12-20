@@ -23,13 +23,13 @@
 #   RUN=above SNAP=92 RSNAP=304 JDIR=/orcd/data/mvogelsb/004/chcho/Jalpha JSNAP=304 GRIDS=slim NCUBE=16 \
 #   OUT_DIR=/orcd/data/mvogelsb/004/chcho/cell_test_92 sbatch run_cells_Tb.sh   (the same variables for run_cells_merge.sh)
 # 1280^3 production (RES=1280, below), e.g. snapshot 136. Estimated (not yet measured): memory per task ~200 GB (10 grids
-# of 1280^3 float64 sums), ~90 GB per task file (2.9 TB per snapshot with 32 tasks, scratch):
+# of 1280^3 float64 sums), ~90 GB per task file (2.9 TB per snapshot with 32 tasks, on the shared 004 disk: check df first):
 #   RES=1280 RUN=below SNAP=136 RSNAP=501 sbatch -p ou_mki --mem=250G --time=48:00:00 run_cells_Tb.sh
 #   RES=1280 RUN=below SNAP=136 RSNAP=501 sbatch -p ou_mki --mem=360G --time=24:00:00 --dependency=afterok:<id> run_cells_merge.sh
 
 # RES=1280 (2026-12-17): the 1280^3 He production with Lumina's absorber rule (run_he1280.sh). Production settings, as
 # the 640^3 production scans (GRIDS=full, IGM_CUTS="3 10 30 100") without cubes (NCUBE=0); J at the render itself
-# (JSNAP = RSNAP, or none for snapshot 36) from the 1280^3 He J (TR_TAG tr_cell1280); ren_1280; outputs on scratch,
+# (JSNAP = RSNAP, or none for snapshot 36) from the 1280^3 He J (TR_TAG tr_cell1280); ren_1280; outputs in He1280/cells_SNAP,
 # never in the 640^3 production directories. SNAP, RSNAP and RUN must be given.
 RES=${RES:-640}
 if [ "$RES" = 1280 ]; then

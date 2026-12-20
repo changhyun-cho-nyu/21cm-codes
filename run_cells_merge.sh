@@ -21,7 +21,7 @@
 
 # RES=1280 (2026-12-17): the 1280^3 He production with Lumina's absorber rule (run_he1280.sh). Production settings, as
 # the 640^3 production scans (GRIDS=full, IGM_CUTS="3 10 30 100") without cubes (NCUBE=0); J at the render itself
-# (JSNAP = RSNAP, or none for snapshot 36) from the 1280^3 He J (TR_TAG tr_cell1280); ren_1280; outputs on scratch,
+# (JSNAP = RSNAP, or none for snapshot 36) from the 1280^3 He J (TR_TAG tr_cell1280); ren_1280; outputs in He1280/cells_SNAP,
 # never in the 640^3 production directories. SNAP, RSNAP and RUN must be given.
 RES=${RES:-640}
 if [ "$RES" = 1280 ]; then

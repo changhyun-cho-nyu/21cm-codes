@@ -12,6 +12,7 @@
 # render 501 (full snapshot 136, z = 4.00).
 #   MODE=map    compute_source_dimming.c on the B1280 field: the transmission from every 1280^3 voxel out to r0, whole
 #               box. Compiled in the job, for its node. -> $ROOT/dimming/dimming_n2_501.hdf5 (4 radii, 34 GB)
+#               LINE=n2 (default: the n = 2 line) or LINE=n4 (the lines n >= 4); the J codes need both files
 #   MODE=check  check_angular_covariance.py with the dimmed sources, SRC=agn or stars, 1280^3 sources as the production
 #               J: J_dir/J_avg(dimmed) should be close to 1 (without the dimming, 640^3 sources: 0.66 for stars and
 #               0.59 for AGN, job 33474872). Writes only the log. SRC=stars needs the finished SFR_eff_1280: its files
@@ -26,7 +27,9 @@ RENDER=501
 RADII="2 5 10 20"                                  # r0 [cMpc] to test; one is then chosen for the J codes
 N_POINTS=${N_POINTS:-10000}
 OPA=$ROOT/opacity/B1280/opacity_$RENDER.hdf5
-DIM=$ROOT/dimming/dimming_n2_$RENDER.hdf5
+LINE=${LINE:-n2}
+case $LINE in n2|n4) ;; *) echo "ERROR: LINE must be n2 or n4"; exit 1 ;; esac
+DIM=$ROOT/dimming/dimming_${LINE}_$RENDER.hdf5
 SFR=/orcd/data/mvogelsb/004/chcho/SFR_eff_1280/He      # finished there with RESUME_FROM (2026-12-20)
 ZCSV=/orcd/data/mvogelsb/004/chcho/SFR_eff/SFR_eff_summary.csv
 T=/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL
@@ -50,10 +53,11 @@ map)
     mkdir -p bin "$ROOT/dimming"
     B=bin/source_dimming_$SLURM_JOB_ID
     mpicc -O3 -march=native -fopenmp -I"$H/include" compute_source_dimming.c -o $B $L -lhdf5 -lm
-    $B "$OPA" n2 "$DIM" $RADII
+    $B "$OPA" $LINE "$DIM" $RADII
     ls -l "$DIM"
     ;;
 check)
+    [ $LINE = n2 ] || { echo "ERROR: the check is for LINE=n2"; exit 1; }
     [ -s "$DIM" ] || { echo "ERROR: missing $DIM (MODE=map first)"; exit 1; }
     case ${SRC:-} in agn|stars) ;; *) echo "ERROR: set SRC=agn or SRC=stars"; exit 1 ;; esac
     conda activate jupyter_env
