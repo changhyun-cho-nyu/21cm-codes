@@ -23,6 +23,10 @@
 #   bash run_he1280.sh link136        # snapshot 136: B1280 exists already (the test, same code and rule): linked into
 #                                     # $ROOT/opacity/B1280, not recomputed (keep opacity_1280/snap_136/B1280)
 #   bash run_he1280.sh table          # the snapshot -> render pairs, and which steps have their outputs
+# Scratch has a personal quota (about 1 TB, reached 2026-12-19; df does not show it). New output goes to
+# /orcd/data/mvogelsb/004/chcho/He1280 (user, 2026-12-19): $ROOT on scratch is a link to it, the files written before
+# stay in He1280_scratch and are linked one by one.
+# Some tasks again: REDO=1 SNAP=... MODE=cells sbatch ... --array=0-2,7 run_he1280.sh (finished tasks refuse to run)
 # Disk: the cell task files are 16 x 18 GB = 290 GB per snapshot (kept until the merge output is checked); one B1280
 # file is 15.6 GB. Load nothing extra: the python environment as for the other gas-cell jobs.
 
@@ -73,8 +77,9 @@ df -h "$ROOT" | tail -1
 case $MODE in
 cells)
     [ -n "${SLURM_ARRAY_TASK_ID:-}" ] || { echo "MODE=cells needs --array=0-$((NTASK - 1))"; exit 1; }
-    [ -z "$SLURM_ARRAY_TASK_COUNT" ] || [ "$SLURM_ARRAY_TASK_COUNT" = "$NTASK" ] || \
-        { echo "ERROR: the array has $SLURM_ARRAY_TASK_COUNT tasks, NTASK is $NTASK (--array=0-$((NTASK - 1)))"; exit 1; }
+    [ -z "$SLURM_ARRAY_TASK_COUNT" ] || [ "$SLURM_ARRAY_TASK_COUNT" = "$NTASK" ] || [ "${REDO:-0}" = 1 ] || \
+        { echo "ERROR: the array has $SLURM_ARRAY_TASK_COUNT tasks, NTASK is $NTASK (--array=0-$((NTASK - 1));" \
+               "REDO=1 to run only some of the $NTASK tasks again, e.g. --array=0-2,7)"; exit 1; }
     python -u opacity_cells.py task --snap $SNAP --render $RENDER --snapdir "$SNAPDIR" --out "$OUT" \
         --task $SLURM_ARRAY_TASK_ID --ntask $NTASK
     ;;

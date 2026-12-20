@@ -23,6 +23,8 @@
 #   1280^3 test: SFR_OUT=/orcd/scratch/orcd/003/chcho/SFR_eff_1280 DIRS="<ren_1280 above>" N_SNAPS=158 BANDS=H \
 #                PLANES=128 MIN_FREE_GB=300 sbatch -p ou_mki --mem=180G --time=72:00:00 run_SFR_eff.sh
 #   (PLANES = 128, the first chunk dimension of the ren_1280 fields, so each compressed chunk is read once)
+#   RESUME_FROM=OLD: finish the interrupted run in OLD (2026-12-19); OLD is only read, the finished files go to SFR_OUT,
+#                which must be another directory (make_SFR_eff.py --resume-from)
 OUT=${SFR_OUT:-/orcd/data/mvogelsb/004/chcho/SFR_eff}
 WEIGHTS=/orcd/data/mvogelsb/004/chcho/cell_by_cell/hydrogen/Z_weights.txt
 PLANES=${PLANES:-32}
@@ -31,6 +33,7 @@ EXTRA_ARGS=()
 [ -n "${DIRS:-}" ]    && EXTRA_ARGS+=(--dirs $DIRS)
 [ -n "${N_SNAPS:-}" ] && EXTRA_ARGS+=(--n-snaps "$N_SNAPS")
 [ -n "${BANDS:-}" ]   && EXTRA_ARGS+=(--bands $BANDS)
+[ -n "${RESUME_FROM:-}" ] && EXTRA_ARGS+=(--resume-from "$RESUME_FROM")
 
 source ~/.bashrc
 conda activate jupyter_env

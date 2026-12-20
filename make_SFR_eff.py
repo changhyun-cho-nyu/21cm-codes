@@ -56,9 +56,16 @@ e.g. on the same 64 planes:
   python make_SFR_eff.py --out test/s1 --weights W --plane-range 0 64
   python make_SFR_eff.py --out test/s2 --weights W --plane-range 0 64 --stride 2
   python compare_SFR_eff.py test/s1 test/s2
+
+Finishing an interrupted run (2026-12-19):
+  --resume-from OLD     take the planes already written in OLD/{H,He}/... and compute only the missing ones.
+OLD is only read. Each finished file appears in --out under its final name when every plane is in it
+(complete = 1); until then it is <name>.part. Files already finished in --out are kept, so the same command
+can be repeated. Without --resume-from every output is created anew (an existing run in --out is overwritten).
 """
 import argparse
 import os
+import shutil
 import sys
 import time
 
@@ -169,25 +176,222 @@ def build_W(t, z_snap, rates, tau_lo, tau_hi, wz, ww, tau_max):
     return W
 
 # ---------------------------------------------------------------- boxes
+def create_file(path, band, N, attrs, stride, plane_range):
+    with h5py.File(path, "w") as f:
+        g = f.create_group("Header")
+        for k, v in attrs.items():
+            g.attrs[k] = v
+        c = (min(16, N), min(128, N), min(128, N))
+        d = f.create_dataset(DSET, shape=(N, N, N), dtype="f4", chunks=c,
+                             compression="gzip", compression_opts=4, fillvalue=0.0)
+        d.attrs["content"] = ("effective SFR [Msun/yr per voxel]: SFR history weighted by the "
+                              "BPASS band photon rate at each age, normalised by the lifetime yield")
+        d.attrs["band"] = band
+        d.attrs["tau_max_Myr"] = TAU_MAX_MYR[band]
+        d.attrs["stride"] = stride
+        d.attrs["plane_range"] = plane_range
+        d.attrs["complete"] = 0             # set to 1 only after every slab is written
+
 def create_outputs(snaps, out_root, bands, N, in_attrs, stride, plane_range):
     for band in bands:
         for (s, path, z) in snaps:
             p = os.path.join(out_root, OUT_PATTERN[band].format(s))
             os.makedirs(os.path.dirname(p), exist_ok=True)
-            with h5py.File(p, "w") as f:
-                g = f.create_group("Header")
-                for k, v in in_attrs[s].items():
-                    g.attrs[k] = v
-                c = (min(16, N), min(128, N), min(128, N))
-                d = f.create_dataset(DSET, shape=(N, N, N), dtype="f4", chunks=c,
-                                     compression="gzip", compression_opts=4, fillvalue=0.0)
-                d.attrs["content"] = ("effective SFR [Msun/yr per voxel]: SFR history weighted by the "
-                                      "BPASS band photon rate at each age, normalised by the lifetime yield")
-                d.attrs["band"] = band
-                d.attrs["tau_max_Myr"] = TAU_MAX_MYR[band]
-                d.attrs["stride"] = stride
-                d.attrs["plane_range"] = plane_range
-                d.attrs["complete"] = 0             # set to 1 only after every slab is written
+            create_file(p, band, N, in_attrs[s], stride, plane_range)
+
+# ---------------------------------------------------------------- finishing an interrupted run
+MAX_REBUILD = 3                            # more unusable files than this: not the directory of an interrupted run
+
+def planes_written(path, band, N, zk, planes):
+    """(planes 0 .. n-1 stored in an output of this code, reason if it cannot be used). The slabs are written in
+    order and only written chunks are allocated in the file; n is rounded down to whole slabs."""
+    try:
+        with h5py.File(path, "r") as f:
+            d = f[DSET]
+            b = d.attrs["band"]
+            if ((b.decode() if isinstance(b, bytes) else b) != band or d.shape != (N, N, N) or int(d.attrs["stride"]) != 1
+                    or list(d.attrs["plane_range"]) != [0, N] or float(d.attrs["tau_max_Myr"]) != TAU_MAX_MYR[band]
+                    or float(f["Header"].attrs["Redshift"]) != zk):
+                sys.exit(f"ERROR: {path} was made with other settings (band, tau_max, stride, planes or redshift)")
+            c = d.chunks
+            per_row = -(-N // c[1]) * -(-N // c[2])
+            rows = [d.id.get_chunk_info_by_coord((i, 0, 0)).byte_offset is not None for i in range(0, N, c[0])]
+            n = rows.index(False) if False in rows else len(rows)
+            if any(rows[n:]) or d.id.get_num_chunks() != n * per_row:
+                return 0, "its chunks are not a whole number of planes"
+            n = min(N, n * c[0])
+            return (n if n == N else n - n % planes), ""
+    except (OSError, KeyError, RuntimeError, ValueError) as e:
+        return 0, f"cannot be read ({type(e).__name__}: {str(e)[:120]})"
+
+def slab_eff(i0, i1, need, snaps, Wb, first_m):
+    """Yield (k, {band: SFR_eff planes i0..i1-1}, sum of SFR) for need = {k: bands}; same arithmetic as the loop in main()."""
+    last = {}                                                              # input m -> last k that uses it
+    for k in sorted(need):
+        last[k] = max(last.get(k, k), k)                                   # its own SFR: for the summary
+        for m in range(first_m[k], k + 1):
+            if any(Wb[b][k, m] != 0.0 for b in need[k]):
+                last[m] = k
+    buf = {}
+    for k in sorted(last):
+        with h5py.File(snaps[k][1], "r") as f:
+            sl = f[DSET][i0:i1].astype(np.float32)
+        np.maximum(sl, 0.0, out=sl)
+        flat = sl.ravel()
+        nzi = np.flatnonzero(flat)
+        buf[k] = (nzi, flat[nzi].astype(np.float64)) if nzi.size else None
+        if k in need:
+            out = {}
+            for band in need[k]:
+                W = Wb[band]; idx, val = [], []
+                for m in range(first_m[k], k + 1):
+                    if W[k, m] != 0.0 and buf.get(m) is not None:
+                        idx.append(buf[m][0]); val.append(W[k, m] * buf[m][1])
+                if idx:
+                    out[band] = np.bincount(np.concatenate(idx), weights=np.concatenate(val),
+                                            minlength=flat.size).astype(np.float32).reshape(sl.shape)
+                else:
+                    out[band] = np.zeros_like(sl)
+            yield k, out, sl.sum(dtype=np.float64)
+        for m in [m for m in buf if last[m] <= k]:
+            del buf[m]
+
+def resume(args, snaps, z, Wb, first_m, N, in_attrs):
+    old, new, n = args.resume_from, args.out, len(snaps)
+    if os.path.realpath(old) == os.path.realpath(new):
+        sys.exit("ERROR: --out must not be the --resume-from directory")
+    if args.stride != 1 or args.plane_range:
+        sys.exit("ERROR: --resume-from works on the full cadence and the whole box only")
+    if N % args.planes or args.planes % min(16, N):
+        sys.exit(f"ERROR: --resume-from needs --planes to be a multiple of {min(16, N)} and to divide {N}")
+    fold = lambda b, k: os.path.join(old, OUT_PATTERN[b].format(snaps[k][0]))
+    fnew = lambda b, k: os.path.join(new, OUT_PATTERN[b].format(snaps[k][0]))
+    if not os.path.isdir(old):
+        sys.exit(f"ERROR: --resume-from {old} is not a directory")
+    print(f"resuming {old} -> {new}")
+    have, kept, bad = {}, 0, []
+    for b in args.bands:
+        for k in range(n):
+            if os.path.exists(fnew(b, k)):
+                m, why = planes_written(fnew(b, k), b, N, z[k], args.planes)
+                if m == N:
+                    with h5py.File(fnew(b, k), "r") as f:
+                        m = N if int(f[DSET].attrs["complete"]) == 1 else 0
+                if m != N:
+                    sys.exit(f"ERROR: {fnew(b, k)} exists but is not a finished file ({why or 'planes missing or complete = 0'}): "
+                             "move it away first")
+                kept += 1
+                continue
+            have[b, k], why = planes_written(fold(b, k), b, N, z[k], args.planes)
+            if have[b, k] == 0:
+                bad.append((b, k)); print(f"  {fold(b, k)}: nothing usable{', ' + why if why else ''}")
+    # the files written in the last hour of the old run: read their planes back (a write may have been lost at the end)
+    mt = {key: os.path.getmtime(fold(*key)) for key, v in have.items() if v}
+    recent = sorted(key for key in mt if mt[key] > max(mt.values()) - 3600)
+    for b, k in recent:
+        try:
+            with h5py.File(fold(b, k), "r") as f:
+                for i in range(0, have[b, k], args.planes):
+                    f[DSET][i:i + args.planes]
+        except (OSError, RuntimeError) as e:
+            have[b, k] = 0; bad.append((b, k)); print(f"  {fold(b, k)}: its planes cannot be read ({str(e)[:120]})")
+    print(f"  {len(recent)} files of the old run's last hour read back", flush=True)
+    if len(bad) > MAX_REBUILD:
+        sys.exit(f"ERROR: {len(bad)} files of {old} are missing or unusable (more than {MAX_REBUILD}): wrong directory?")
+    for b, k in bad:
+        print(f"  {b} snapshot {snaps[k][0]}: all its planes are computed")
+    for b in args.bands:
+        h = [have[b, k] for k in range(n) if (b, k) in have]
+        print(f"  {b}: " + (", ".join(f"{h.count(v)} files with planes 0-{v - 1}" if v else f"{h.count(0)} files with none"
+                                      for v in sorted(set(h), reverse=True)) or "nothing left"))
+    print(f"  {kept} files already finished in {new}")
+    if not have:
+        return
+
+    # the missing planes must come from the same inputs as the stored ones: recompute one stored slab for snapshots whose
+    # age windows together reach back to the first snapshot, and compare
+    stored = sorted({v for v in have.values() if 0 < v < N}) or [v for v in have.values() if v]
+    if stored:
+        v = stored[-1]
+        ks = [k for k in range(n) if any(have.get((b, k), 0) >= v for b in args.bands)]
+        k, need = ks[-1], {}
+        while True:
+            need[k] = [b for b in args.bands if have.get((b, k), 0) >= v]
+            lower = [q for q in ks if q < k]
+            if not lower or first_m[k] == 0:
+                break
+            k = max([q for q in lower if q <= first_m[k]] or lower[:1])
+        t0 = time.time()
+        for k, E, _ in slab_eff(v - args.planes, v, need, snaps, Wb, first_m):
+            for b in E:
+                with h5py.File(fold(b, k), "r") as f:
+                    S = f[DSET][v - args.planes:v]
+                off = int(np.count_nonzero(~(np.abs(S - E[b]) <= 1e-6 * np.maximum(np.abs(S), np.abs(E[b])))))
+                print(f"  check, snapshot {snaps[k][0]} {b}, planes {v - args.planes}-{v - 1}: {np.count_nonzero(S)} cells > 0, "
+                      f"{np.count_nonzero(S != E[b])} differ from the stored ones, {off} by more than 1e-6", flush=True)
+                if off:
+                    sys.exit("ERROR: the stored planes are not reproduced: different inputs or code; nothing written")
+        print(f"  check passed, {(time.time() - t0) / 60:.1f} min", flush=True)
+
+    todo = {key: set(range(v, N, args.planes)) for key, v in have.items()}
+    s_sfr, s_eff, started = {}, {}, set()
+
+    def finish(b, k):
+        part = fnew(b, k) + ".part"
+        with h5py.File(part, "r+") as f:
+            d = f[DSET]
+            if d.id.get_num_chunks() != int(np.prod([-(-N // c) for c in d.chunks])):
+                sys.exit(f"ERROR: {part} does not hold every plane")
+            d.attrs["complete"] = 1
+        fd = os.open(part, os.O_RDWR); os.fsync(fd); os.close(fd)           # on disk before it gets its final name
+        os.replace(part, fnew(b, k))
+
+    def start(b, k):
+        """<name>.part = a copy of the old file, or an empty file if nothing in the old one is usable."""
+        part = fnew(b, k) + ".part"
+        os.makedirs(os.path.dirname(part), exist_ok=True)
+        if have[b, k]:
+            shutil.copyfile(fold(b, k), part)
+            if os.path.getsize(part) != os.path.getsize(fold(b, k)):
+                sys.exit(f"ERROR: incomplete copy {part}")
+        else:
+            create_file(part, b, N, in_attrs[snaps[k][0]], 1, np.array([0, N], np.int32))
+        started.add((b, k))
+
+    for (b, k) in [key for key, t in todo.items() if not t]:               # every plane was already in the old file
+        start(b, k); finish(b, k); del todo[b, k]
+    t_start = time.time()
+    # last slab first: with slabs written in order, that one completes most files
+    for i0 in sorted({i for t in todo.values() for i in t}, reverse=True):
+        i1 = i0 + args.planes
+        need = {}
+        for (b, k), t in todo.items():
+            if i0 in t:
+                need.setdefault(k, []).append(b)
+        print(f"  planes {i0}-{i1 - 1}: snapshots {snaps[min(need)][0]}-{snaps[max(need)][0]} ({len(need)})", flush=True)
+        for j, (k, E, tot) in enumerate(slab_eff(i0, i1, need, snaps, Wb, first_m)):
+            for b in E:
+                if (b, k) not in started:
+                    start(b, k)
+                with h5py.File(fnew(b, k) + ".part", "r+") as f:
+                    f[DSET][i0:i1] = E[b]
+                s_sfr[b, k] = s_sfr.get((b, k), 0.0) + tot
+                s_eff[b, k] = s_eff.get((b, k), 0.0) + E[b].sum(dtype=np.float64)
+                todo[b, k].discard(i0)
+                if not todo[b, k]:
+                    finish(b, k); del todo[b, k]
+            if j % 25 == 24:
+                print(f"    snapshot {snaps[k][0]} written, {(time.time() - t_start) / 60:.1f} min elapsed", flush=True)
+        left = sorted({snaps[k][0] for (_, k) in todo})
+        print(f"  planes {i0}-{i1 - 1} done, {(time.time() - t_start) / 60:.1f} min elapsed; "
+              f"{len(todo)} files unfinished" + (f" (first snapshot {left[0]})" if left else ""), flush=True)
+    csv = os.path.join(new, "SFR_eff_resume_summary.csv")                  # sums over the computed planes only
+    with open(csv, "w") as f:
+        f.write("band,snap,redshift,planes_taken,planes_computed,ratio_computed_planes\n")
+        for (b, k) in sorted(have):
+            r = s_eff[b, k] / s_sfr[b, k] if s_sfr.get((b, k), 0.0) > 0 else float("nan")
+            f.write(f"{b},{snaps[k][0]},{z[k]:.6f},{have[b, k]},{N - have[b, k]},{r:.6g}\n")
+    print(f"every file finished; wrote {csv}")
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -202,6 +406,7 @@ def main():
     p.add_argument("--tau-max-He", type=float, default=TAU_MAX_MYR["He"])
     p.add_argument("--stride", type=int, default=1, help="keep every S-th snapshot (convergence test)")
     p.add_argument("--plane-range", type=int, nargs=2, metavar=("I0", "I1"), help="process planes I0..I1-1 only")
+    p.add_argument("--resume-from", metavar="OLD", help="interrupted run whose written planes are kept (see above)")
     args = p.parse_args()
     TAU_MAX_MYR.update({"H": args.tau_max_H, "He": args.tau_max_He})
     if args.stride < 1:
@@ -246,6 +451,9 @@ def main():
     print(f"  boxes: {N}^3, input chunks {chunks}, slab = {args.planes} planes; "
           f"peak window {int((last_use - np.arange(n)).max()) + 1} slabs "
           f"~ {((last_use - np.arange(n)).max() + 1) * args.planes * N * N * 4 / 1e9:.1f} GB")
+    if args.resume_from:
+        resume(args, snaps, z, Wb, first_m, N, in_attrs)
+        return
     p0, p1 = args.plane_range if args.plane_range else (0, N)
     if not 0 <= p0 < p1 <= N:
         sys.exit(f"ERROR: --plane-range must satisfy 0 <= I0 < I1 <= {N}")
