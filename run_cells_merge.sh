@@ -36,15 +36,25 @@ if [ "$RES" = 1280 ]; then
     JSNAP=${JSNAP:-$RSNAP}
     [ "$JSNAP" = "$RSNAP" ] || [ "$JSNAP" = none ] || { echo "RES=1280: JSNAP must be RSNAP ($RSNAP) or none"; exit 1; }
     [ "$JSNAP" != none ] || [ "$SNAP" = 36 ] || { echo "RES=1280: J = 0 (JSNAP=none) only for snapshot 36 (no He J above z = 10.01)"; exit 1; }
-    JDIR=${JDIR:-/orcd/data/mvogelsb/004/chcho/Jalpha_1280}
-    TR_TAG=${TR_TAG:-tr_cell1280}
-    case $TR_TAG in tr_cell1280*) ;; *) echo "RES=1280: TR_TAG must be the 1280 one (tr_cell1280)"; exit 1 ;; esac
-    OUT_DIR=${OUT_DIR:-${HE1280_ROOT:-/orcd/data/mvogelsb/004/chcho/He1280}/cells_$SNAP}
+    # J_RES (2026-12-21): grid of the He J. 1280 (default) or 640 = the 640^3 J with the same absorption rule (run_He640.sh,
+    # TR_TAG tr_cell640_src), each value repeated over its 2^3 cells as in run_21cm.sh; its maps go to cells_<SNAP>_J640
+    J_RES=${J_RES:-1280}
+    case $J_RES in
+        1280) JDIR=${JDIR:-/orcd/data/mvogelsb/004/chcho/Jalpha_1280}; TR_TAG=${TR_TAG:-tr_cell1280}; JSUF= ;;
+        640)  JDIR=${JDIR:-/orcd/data/mvogelsb/004/chcho/Jalpha}; TR_TAG=${TR_TAG:-tr_cell640_src}; JSUF=_J640
+              [ "$JSNAP" != none ] || { echo "J_RES=640 needs J files (JSNAP=none given)"; exit 1; } ;;
+        *) echo "J_RES must be 640 or 1280"; exit 1 ;;
+    esac
+    case $TR_TAG in tr_cell$J_RES*) ;; *) echo "RES=1280, J_RES=$J_RES: TR_TAG must start with tr_cell$J_RES (got $TR_TAG)"; exit 1 ;; esac
+    OUT_DIR=${OUT_DIR:-${HE1280_ROOT:-/orcd/data/mvogelsb/004/chcho/He1280}/cells_$SNAP$JSUF}
+    if [ "$J_RES" = 640 ]; then case "$(basename "$(realpath -m "$OUT_DIR")")" in *J640*) ;; *) echo "J_RES=640: OUT_DIR must have J640 in its name"; exit 1 ;; esac
+    else case "$(basename "$(realpath -m "$OUT_DIR")")" in *J640*) echo "J_RES=1280: $OUT_DIR is for the 640^3 J"; exit 1 ;; esac; fi
     case "$(realpath -m "$OUT_DIR")" in
         /orcd/data/mvogelsb/004/chcho/He1280/?*) ;;
         /orcd/data/mvogelsb/004/chcho/*)
             echo "RES=1280: under /orcd/data/mvogelsb/004/chcho OUT_DIR must be in He1280/ (elsewhere: the 640^3 production maps)"; exit 1 ;; esac
-elif [ "$RES" != 640 ]; then echo "RES must be 640 or 1280"; exit 1; fi
+elif [ "$RES" != 640 ]; then echo "RES must be 640 or 1280"; exit 1
+elif [ -n "${J_RES:-}" ]; then echo "J_RES is for RES=1280 only"; exit 1; fi
 
 LINE=${LINE:-He}
 RUN=${RUN:-below}
@@ -76,6 +86,7 @@ if [ -n "$RSNAP_B" ]; then
     JARGS="$JARGS --J-b $JB1 --J-b $JB2 --render-snap-b $RSNAP_B"
 fi
 JARGS="$JARGS --max-dz $MAX_DZ"
+[ "${J_RES:-}" != 640 ] || JARGS="$JARGS --J-grid 640"
 
 source ~/.bashrc
 conda activate jupyter_env

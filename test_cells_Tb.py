@@ -146,13 +146,25 @@ def first_3d(f):
     return f[next(k for k in f if isinstance(f[k], h5py.Dataset) and f[k].ndim == 3)]
 
 
-def load_J(files, N):
-    """sum of the 640^3 J_alpha files (stars, AGN); --J none alone means J = 0 (no J files: He above z = 10.01,
-    where the Lyman-alpha share of the coupling is <= 0.4%, JALPHA_NOTES 4.7)"""
+def load_J(files, N, NJ=None):
+    """sum of the J_alpha files (stars, AGN) on the N^3 render grid; --J none alone means J = 0 (no J files: He above
+    z = 10.01, where the Lyman-alpha share of the coupling is <= 0.4%, JALPHA_NOTES 4.7). NJ (--J-grid): the files are on
+    this coarser grid of the same box and each value is repeated over its (N/NJ)^3 cells, as in PS_21cm_mpi.c"""
     if list(files) == ["none"]:
         print("J = 0 (--J none)")
         return np.zeros((N,) * 3, np.float32)
-    return sum(first_3d(h5py.File(fn, "r"))[()].astype(np.float32) for fn in files)
+    if NJ is None:
+        return sum(first_3d(h5py.File(fn, "r"))[()].astype(np.float32) for fn in files)
+    if NJ < 1 or N % NJ:
+        sys.exit(f"ERROR: --J-grid {NJ} does not divide the render grid {N}")
+    for fn in files:
+        with h5py.File(fn, "r") as f:
+            if first_3d(f).shape != (NJ,) * 3:
+                sys.exit(f"ERROR: {fn} is {first_3d(f).shape}, not --J-grid {NJ}^3")
+    J = sum(first_3d(h5py.File(fn, "r"))[()].astype(np.float32) for fn in files)
+    n = N // NJ
+    print(f"J on the {NJ}^3 grid: each value repeated over {n}^3 cells of the {N}^3 render")
+    return J.repeat(n, 0).repeat(n, 1).repeat(n, 2) if n > 1 else J
 
 
 def render_z(render, snap):
@@ -191,13 +203,14 @@ def check_tag(fa, a, fn, extra=None):
     audit 2026-11-19: before, a rescan reused any existing task file and the merge checked only the renders.
     Task files written before 2026-11-19 have no TAG_NEW attributes: those are not checked (a note is printed)."""
     want = {"line": a.line, "spin_model": a.spin_model, "render_snap": a.render_snap, "J_interp": 1 if a.J_b else 0,
+            "J_grid": getattr(a, "J_grid", None) or 0,            # 0 = the render grid (attribute absent)
             "J_files": ";".join(os.path.basename(x) for x in a.J), "J_b_files": ";".join(os.path.basename(x) for x in a.J_b)}
     if a.J_b:
         want["render_snap_b"] = a.render_snap_b
     want.update(extra or {})
     bad, unchecked = [], []
     for k, v in want.items():
-        got = fa.get(k, 0 if k == "J_interp" else None)
+        got = fa.get(k, 0 if k in ("J_interp", "J_grid") else None)
         if got is None:
             (unchecked if k in TAG_NEW else bad).append(k)
         elif not _same(got, v):
@@ -211,12 +224,13 @@ def J_at(a, N, z):
     """J at the snapshot's z: the --J files (render --render-snap), or, with --J-b, linear in z between render
     --render-snap (a) and --render-snap-b (b), which must bracket z (user decision 2026-11-17 for the full
     snapshots 11, 17, 24, which fall between renders)"""
+    NJ = getattr(a, "J_grid", None)                               # dens_cells_He.py has no --J-grid
     za = render_z(a.render, a.render_snap)
     if abs(za - z) > a.max_dz:
         sys.exit(f"ERROR: render snapshot {a.render_snap} z = {za} vs snapshot z = {z} (|dz| > --max-dz {a.max_dz})")
     if not a.J_b:
         check_J_z(a.J, za, f"{a.render_snap}")                    # audit 2026-11-19: was checked only with --J-b
-        J = load_J(a.J, N)
+        J = load_J(a.J, N, NJ)
         return J, {"J_interp": 0}
     if a.render_snap_b is None or list(a.J) == ["none"] or list(a.J_b) == ["none"]:
         sys.exit("ERROR: --J-b needs --render-snap-b and J files on both sides")
@@ -227,8 +241,8 @@ def J_at(a, N, z):
     check_J_z(a.J, za, f"{a.render_snap}")
     check_J_z(a.J_b, zb, f"{a.render_snap_b}")
     w = (z - za) / (zb - za)                                      # weight of render b, linear in z
-    Ja = load_J(a.J, N)
-    Jb = load_J(a.J_b, N)
+    Ja = load_J(a.J, N, NJ)
+    Jb = load_J(a.J_b, N, NJ)
     ma, mb = float(Ja.mean(dtype=np.float64)), float(Jb.mean(dtype=np.float64))
     J = ((1.0 - w) * Ja + w * Jb).astype(np.float32)
     del Ja, Jb
@@ -456,7 +470,8 @@ def scan(a):
                      "igm_cuts": list(a.igm_cuts or []), "rho_mean": P.rho_mean, **Jinfo,
                      "spin_model": a.spin_model, "ntask": a.ntask,
                      "J_files": ";".join(os.path.basename(x) for x in a.J),
-                     "J_b_files": ";".join(os.path.basename(x) for x in a.J_b)})
+                     "J_b_files": ";".join(os.path.basename(x) for x in a.J_b),
+                     **({"J_grid": a.J_grid} if a.J_grid else {})})
     cg = {}
     CF = ("pos", "m", "rho", "V", "T", "xHII", "fII", "fIII", "J", "tb")
     t0, sV, sVtb, ncell = time.time(), 0.0, 0.0, 0
@@ -627,7 +642,7 @@ def merge(a):
         print(f"  NOTE: {n_empty:,} pixels hold no cell centre; the cell-level map uses the production value there")
     prov = {"line": a.line, "spin_model": a.spin_model, "render_snap": a.render_snap, "snap_full": a.snap,
             "J_files": ";".join(os.path.basename(x) for x in a.J), "J_interp": 1 if a.J_b else 0,
-            "n_empty_pixels_production": n_empty}
+            "n_empty_pixels_production": n_empty, **({"J_grid": a.J_grid} if a.J_grid else {})}
     if a.J_b:
         prov.update({"render_snap_b": a.render_snap_b, "J_b_files": ";".join(os.path.basename(x) for x in a.J_b),
                      "J_weight_b": (z - render_z(a.render, a.render_snap)) / (render_z(a.render, a.render_snap_b)
@@ -737,6 +752,7 @@ def main():
         q.add_argument("--spin-model", type=int, choices=[0, 1], default=1,
                        help="21 cm spin model (tb_physics; 1 from 2026-11-15, 0 for results made before); He unaffected")
         q.add_argument("--J", action="append", required=True, help="640^3 J_alpha files of the line (stars, AGN), summed; 'none' (alone) = J = 0")
+        q.add_argument("--J-grid", type=int, help="grid of the J files when it is coarser than the render (640 with ren_1280)")
         q.add_argument("--render", required=True, help="ren_640 directory of the matching render snapshot")
         q.add_argument("--render-snap", type=int, required=True)
         q.add_argument("--max-dz", type=float, default=1e-4,

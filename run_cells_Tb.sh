@@ -26,6 +26,7 @@
 # of 1280^3 float64 sums), ~90 GB per task file (2.9 TB per snapshot with 32 tasks, on the shared 004 disk: check df first):
 #   RES=1280 RUN=below SNAP=136 RSNAP=501 sbatch -p ou_mki --mem=250G --time=48:00:00 run_cells_Tb.sh
 #   RES=1280 RUN=below SNAP=136 RSNAP=501 sbatch -p ou_mki --mem=360G --time=24:00:00 --dependency=afterok:<id> run_cells_merge.sh
+#   with the 640^3 J: add J_RES=640 to both lines; at 136 with the 1280^3 J: add TR_TAG=tr_cell1280_frozen_src to both
 
 # RES=1280 (2026-12-17): the 1280^3 He production with Lumina's absorber rule (run_he1280.sh). Production settings, as
 # the 640^3 production scans (GRIDS=full, IGM_CUTS="3 10 30 100") without cubes (NCUBE=0); J at the render itself
@@ -44,15 +45,25 @@ if [ "$RES" = 1280 ]; then
     JSNAP=${JSNAP:-$RSNAP}
     [ "$JSNAP" = "$RSNAP" ] || [ "$JSNAP" = none ] || { echo "RES=1280: JSNAP must be RSNAP ($RSNAP) or none"; exit 1; }
     [ "$JSNAP" != none ] || [ "$SNAP" = 36 ] || { echo "RES=1280: J = 0 (JSNAP=none) only for snapshot 36 (no He J above z = 10.01)"; exit 1; }
-    JDIR=${JDIR:-/orcd/data/mvogelsb/004/chcho/Jalpha_1280}
-    TR_TAG=${TR_TAG:-tr_cell1280}
-    case $TR_TAG in tr_cell1280*) ;; *) echo "RES=1280: TR_TAG must be the 1280 one (tr_cell1280)"; exit 1 ;; esac
-    OUT_DIR=${OUT_DIR:-${HE1280_ROOT:-/orcd/data/mvogelsb/004/chcho/He1280}/cells_$SNAP}
+    # J_RES (2026-12-21): grid of the He J. 1280 (default) or 640 = the 640^3 J with the same absorption rule (run_He640.sh,
+    # TR_TAG tr_cell640_src), each value repeated over its 2^3 cells as in run_21cm.sh; its maps go to cells_<SNAP>_J640
+    J_RES=${J_RES:-1280}
+    case $J_RES in
+        1280) JDIR=${JDIR:-/orcd/data/mvogelsb/004/chcho/Jalpha_1280}; TR_TAG=${TR_TAG:-tr_cell1280}; JSUF= ;;
+        640)  JDIR=${JDIR:-/orcd/data/mvogelsb/004/chcho/Jalpha}; TR_TAG=${TR_TAG:-tr_cell640_src}; JSUF=_J640
+              [ "$JSNAP" != none ] || { echo "J_RES=640 needs J files (JSNAP=none given)"; exit 1; } ;;
+        *) echo "J_RES must be 640 or 1280"; exit 1 ;;
+    esac
+    case $TR_TAG in tr_cell$J_RES*) ;; *) echo "RES=1280, J_RES=$J_RES: TR_TAG must start with tr_cell$J_RES (got $TR_TAG)"; exit 1 ;; esac
+    OUT_DIR=${OUT_DIR:-${HE1280_ROOT:-/orcd/data/mvogelsb/004/chcho/He1280}/cells_$SNAP$JSUF}
+    if [ "$J_RES" = 640 ]; then case "$(basename "$(realpath -m "$OUT_DIR")")" in *J640*) ;; *) echo "J_RES=640: OUT_DIR must have J640 in its name"; exit 1 ;; esac
+    else case "$(basename "$(realpath -m "$OUT_DIR")")" in *J640*) echo "J_RES=1280: $OUT_DIR is for the 640^3 J"; exit 1 ;; esac; fi
     case "$(realpath -m "$OUT_DIR")" in
         /orcd/data/mvogelsb/004/chcho/He1280/?*) ;;
         /orcd/data/mvogelsb/004/chcho/*)
             echo "RES=1280: under /orcd/data/mvogelsb/004/chcho OUT_DIR must be in He1280/ (elsewhere: the 640^3 production maps)"; exit 1 ;; esac
-elif [ "$RES" != 640 ]; then echo "RES must be 640 or 1280"; exit 1; fi
+elif [ "$RES" != 640 ]; then echo "RES must be 640 or 1280"; exit 1
+elif [ -n "${J_RES:-}" ]; then echo "J_RES is for RES=1280 only"; exit 1; fi
 
 LINE=${LINE:-He}
 RUN=${RUN:-below}                      # snapshot directory: above | below z = 4.75
@@ -88,6 +99,7 @@ if [ -n "$RSNAP_B" ]; then
     JARGS="$JARGS --J-b $JB1 --J-b $JB2 --render-snap-b $RSNAP_B"
 fi
 JARGS="$JARGS --max-dz $MAX_DZ"
+[ "${J_RES:-}" != 640 ] || JARGS="$JARGS --J-grid 640"
 
 source ~/.bashrc
 conda activate jupyter_env
@@ -97,6 +109,12 @@ cd "$SLURM_SUBMIT_DIR"
 [ -z "$SLURM_ARRAY_TASK_COUNT" ] || [ "$SLURM_ARRAY_TASK_COUNT" = "$NTASK" ] || \
     { echo "ERROR: NTASK=$NTASK but the array has $SLURM_ARRAY_TASK_COUNT tasks (sbatch --array=0-$((NTASK - 1)))"; exit 1; }
 [ "$JSNAP" = none ] || for f in "$J1" "$J2" $JB1 $JB2; do [ -s "$f" ] || { echo "missing $f"; exit 1; }; done
+if [ "$RES" = 1280 ]; then             # 92.3 GB per task file (44 B per pixel), written at the end: room for all missing ones
+    mkdir -p "$OUT_DIR"
+    LEFT=$((NTASK - $(find "$OUT_DIR" -maxdepth 1 -name "scan_${LINE}_*.hdf5" | wc -l)))
+    FREE=$(df -B1G --output=avail "$OUT_DIR" | tail -1 | tr -dc 0-9)
+    [ "$FREE" -ge $((LEFT * 87)) ] || { echo "ERROR: $FREE GiB free in $OUT_DIR, the $LEFT missing task files need $((LEFT * 87))"; exit 1; }
+fi
 echo "scan task $SLURM_ARRAY_TASK_ID/$NTASK (RES=$RES): $LINE, $RUN snapshot $SNAP, render $RSNAP${RSNAP_B:+ (J linear in z with $RSNAP_B)}, J $J1 $J2 $JB1 $JB2, $(date), commit $(git rev-parse --short HEAD)"
 python -u test_cells_Tb.py scan --snapdir $SD --snap $SNAP --line $LINE $JARGS --render $REN --render-snap $RSNAP \
     --out $OUT_DIR --task $SLURM_ARRAY_TASK_ID --ntask $NTASK --grids $GRIDS --n-cube $NCUBE ${IGM_CUTS:+--igm-cuts $IGM_CUTS}
