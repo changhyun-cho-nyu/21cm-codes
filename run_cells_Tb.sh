@@ -28,6 +28,11 @@
 #   RES=1280 RUN=below SNAP=136 RSNAP=501 sbatch -p ou_mki --mem=360G --time=24:00:00 --dependency=afterok:<id> run_cells_merge.sh
 #   with the 640^3 J: add J_RES=640 to both lines; at 136 with the 1280^3 J: add TR_TAG=tr_cell1280_frozen_src to both
 
+# WORKERS (2026-12-22, 1280^3): processes per task, sharing its rows and one set of grids (test_cells_Tb.py --workers); the
+# default for RES=1280 is --cpus-per-task. The disk goes with the number of tasks (~87 GiB each), so few tasks with many cores:
+#   NTASK=8 RES=1280 RUN=below SNAP=136 RSNAP=501 sbatch -p ou_mki --array=0-7 --cpus-per-task=32 --mem=250G --time=2-00:00:00 run_cells_Tb.sh
+# (estimated memory: 172 GiB of grids and J + ~1.5 GiB per process). CHUNK: rows per read of one process.
+
 # RES=1280 (2026-12-17): the 1280^3 He production with Lumina's absorber rule (run_he1280.sh). Production settings, as
 # the 640^3 production scans (GRIDS=full, IGM_CUTS="3 10 30 100") without cubes (NCUBE=0); J at the render itself
 # (JSNAP = RSNAP, or none for snapshot 36) from the 1280^3 He J (TR_TAG tr_cell1280); ren_1280; outputs in He1280/cells_SNAP,
@@ -74,6 +79,8 @@ JSNAP=${JSNAP:-500}                      # (none: J = 0) snapshot of the J files
 TR_TAG=${TR_TAG:-tr_sfmask}
 OUT_DIR=${OUT_DIR:-/orcd/data/mvogelsb/004/chcho/cell_test}
 NTASK=${NTASK:-32}                       # = the --array size
+if [ "$RES" = 1280 ]; then WORKERS=${WORKERS:-${SLURM_CPUS_PER_TASK:-1}}; else WORKERS=${WORKERS:-1}; fi
+if [ "$WORKERS" -gt 1 ]; then CHUNK=${CHUNK:-4000000}; export OMP_NUM_THREADS=1; else CHUNK=${CHUNK:-20000000}; fi
 GRIDS=${GRIDS:-full}           # full (render checks, ~7.3 GB per task) or slim (volume and volume x dT_b, 2.1 GB)
 NCUBE=${NCUBE:-64}             # cubes kept for the ladder (~1.6 GB each in total)
 IGM_CUTS=${IGM_CUTS:-}         # e.g. "3 10 30 100": whole-box IGM-only maps (cells with 1 + delta < cut), ~1 GB per cut per task
@@ -112,10 +119,11 @@ cd "$SLURM_SUBMIT_DIR"
 if [ "$RES" = 1280 ]; then             # 92.3 GB per task file (44 B per pixel), written at the end: room for all missing ones
     mkdir -p "$OUT_DIR"
     LEFT=$((NTASK - $(find "$OUT_DIR" -maxdepth 1 -name "scan_${LINE}_*.hdf5" | wc -l)))
+    [ "$LEFT" -ge 0 ] || { echo "ERROR: $OUT_DIR holds more than $NTASK scan files (from a run with another NTASK?)"; exit 1; }
     FREE=$(df -B1G --output=avail "$OUT_DIR" | tail -1 | tr -dc 0-9)
     [ "$FREE" -ge $((LEFT * 87)) ] || { echo "ERROR: $FREE GiB free in $OUT_DIR, the $LEFT missing task files need $((LEFT * 87))"; exit 1; }
 fi
 echo "scan task $SLURM_ARRAY_TASK_ID/$NTASK (RES=$RES): $LINE, $RUN snapshot $SNAP, render $RSNAP${RSNAP_B:+ (J linear in z with $RSNAP_B)}, J $J1 $J2 $JB1 $JB2, $(date), commit $(git rev-parse --short HEAD)"
 python -u test_cells_Tb.py scan --snapdir $SD --snap $SNAP --line $LINE $JARGS --render $REN --render-snap $RSNAP \
-    --out $OUT_DIR --task $SLURM_ARRAY_TASK_ID --ntask $NTASK --grids $GRIDS --n-cube $NCUBE ${IGM_CUTS:+--igm-cuts $IGM_CUTS}
+    --out $OUT_DIR --task $SLURM_ARRAY_TASK_ID --ntask $NTASK --grids $GRIDS --n-cube $NCUBE --workers $WORKERS --chunk $CHUNK ${IGM_CUTS:+--igm-cuts $IGM_CUTS}
 echo "done $(date)"

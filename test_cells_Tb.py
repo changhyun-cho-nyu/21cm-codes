@@ -38,9 +38,16 @@ and B at the snapshot's z, for the cells and the reference alike (user decision 
 planted answer (5e-7, float32) and the refusals (no bracket, J file at another z, merge/scan J mismatch).
 Memory: scan ~20 GB (six 640^3 float64 sums, J, chunk); merge ~40 GB. Disk: ~6 GB per task plus the cube cells
 (~45 B per cell; 64 cubes of 16^3 pixels ~ 0.8% of the cells, ~75 GB).
+scan --workers W (2026-12-22, for the 1280^3 grids): W processes share the rows of the task and one set of grids in
+shared memory; the same sums as with one process (each pixel to the rounding of a float64 sum). Needs --n-cube 0.
+scan --no-write: reads and sums, prints totals of every grid, writes no file (timing, and checks of --workers).
 """
 import argparse
+import gc
 import glob
+import mmap
+import multiprocessing as mp
+import multiprocessing.connection
 import os
 import sys
 import time
@@ -125,6 +132,25 @@ class Snapshot:
         if np.issubdtype(pd.dtype, np.integer) and not np.issubdtype(pd.dtype, np.unsignedinteger):
             sys.exit(f"STOP: {self.pos_name} is {pd.dtype} (signed); the int -> position mapping for signed integers is "
                      f"not documented. Report the dtype and min/max of a few rows before going on.")
+
+    def open_sources(self):
+        """replace the virtual datasets by the files behind them (PartType0/<field>_NNN.hdf5), kept open. A virtual
+        dataset whose file cannot be opened reads as zeros without an error; opening the file itself raises"""
+        g = {}
+        for k in [self.pos_name] + [f for f in GAS_FIELDS if f != "Coordinates"] + ["ElectronAbundance"] * self.has_ne:
+            d = self.g[k]
+            if d.is_virtual:
+                src = d.virtual_sources()
+                full = tuple((0, n - 1) for n in d.shape)
+                box_ = lambda sp: tuple(zip(*sp.get_select_bounds()))
+                if len(src) != 1 or box_(src[0].vspace) != full or src[0].vspace.get_select_npoints() != d.size:
+                    raise RuntimeError(f"{k} of {self.gas_path} is not one file with all the rows: {src}")
+                v = h5py.File(os.path.join(os.path.dirname(self.gas_path), src[0].file_name), "r")[src[0].dset_name]
+                if v.shape != d.shape or v.dtype != d.dtype:
+                    raise RuntimeError(f"{v.file.filename}: {v.shape} {v.dtype}, {self.gas_path} has {d.shape} {d.dtype}")
+                d = v
+            g[k] = d
+        self.g = g
 
     def unit(self, name, default):
         return float(self.hd.get(name, default))
@@ -430,18 +456,132 @@ def cube_origins(n_cube, side, seed, Nc):
     return nl, {int(p): i for i, p in enumerate(pick)}
 
 
+def grid_weight(g, c, dl, igm):
+    """what a cell adds to the grid g (dl = 1 + delta of the cells; igm: the IGM-only grids and their cuts)"""
+    if g in igm:
+        return c["V"] * c["tb"] * (dl < igm[g])
+    if g == "V_tb":
+        return c["V"] * c["tb"]
+    if g in ("V", "m"):
+        return c[g]
+    return c["m"] * c[{"m_T": "T", "m_xHII": "xHII", "m_fHeII": "fII"}[g]]
+
+
+def shared_zeros(n):
+    """n float64 zeros in anonymous shared memory: processes forked later add to the same array"""
+    return np.frombuffer(mmap.mmap(-1, 8 * n), np.float64)
+
+
+N_LOCK = 128                     # the grids are locked in this many slabs of planes while a process adds to them
+
+
+def scan_worker(a, starts, r1, order, N, J, G_, igm, locks, nxt, conn):
+    """one process of --workers: takes the next block of rows until none is left, adds its cells to the shared grids"""
+    S = Snapshot(a.snapdir, a.snap, a.gas_file)                      # its own file handles
+    S.open_sources()
+    P = Phys(S, a.line, a.spin_model)
+    edges = [(q * N // len(locks)) * N * N for q in range(len(locks) + 1)]
+    while True:
+        with nxt.get_lock():
+            q = nxt.value
+            nxt.value += 1
+        if q >= len(starts):
+            break
+        i0 = int(starts[q]); i1 = min(r1, i0 + a.chunk)
+        c = prep_cells(S, i0, i1)
+        i, j, k = render_index(c["pos"], S.box, N, order)
+        c["J"] = J[i, j, k].astype(np.float64)
+        c["tb"] = P.tb(c["rho"], c["T"], c["xHII"], c["fII"], c["fIII"], c["J"])
+        lin = (i * N + j) * N + k
+        del i, j, k, c["pos"]
+        # the cells sorted by pixel: one sum per pixel, then each pixel is added once
+        perm = np.argsort(lin, kind="stable")
+        lin = lin[perm]
+        first = np.flatnonzero(np.concatenate([[True], lin[1:] != lin[:-1]]))
+        pix = lin[first]
+        dl = c["rho"] / P.rho_mean
+        s = {g: np.add.reduceat(grid_weight(g, c, dl, igm)[perm], first) for g in G_}
+        cut = np.searchsorted(pix, edges)
+        for m in range(len(locks)):
+            m = (m + q) % len(locks)                                 # processes start at different slabs
+            sl = slice(cut[m], cut[m + 1])
+            if sl.start < sl.stop:
+                with locks[m]:
+                    for g in G_:
+                        G_[g][pix[sl]] += s[g][sl]
+        sV, sVtb = float(c["V"].sum()), float((c["V"] * c["tb"]).sum())
+        if not (np.isfinite(sV) and np.isfinite(sVtb)):
+            raise ValueError(f"rows {i0}-{i1}: sum V = {sV}, sum V dT_b = {sVtb}")
+        conn.send((q, i1 - i0, sV, sVtb))
+    conn.close()
+
+
+def scan_parallel(a, S, r0, r1, order, N, J, grids, igm, t0):
+    """the sums of the rows r0:r1 with a.workers processes: grids, sum V, sum V dT_b, number of cells"""
+    G_ = {g: shared_zeros(N**3) for g in grids}
+    starts = np.arange(r0, r1, a.chunk)
+    ctx = mp.get_context("fork")
+    # no snapshot file may be open here when the workers start: they would share its handle
+    S.f.close(); S.f = S.g = None
+    gc.collect()
+    left = [h5py.h5f.get_name(x).decode() for x in h5py.h5f.get_obj_ids(h5py.h5f.OBJ_ALL, h5py.h5f.OBJ_FILE)]
+    if any(os.path.realpath(x).startswith(os.path.realpath(a.snapdir) + os.sep) and not x.endswith(".part")
+           or x == (a.gas_file or "") for x in left):
+        sys.exit(f"ERROR: snapshot files still open before the workers start: {left}")
+    locks, nxt = [ctx.Lock() for _ in range(min(N_LOCK, N))], ctx.Value("q", 0)
+    pr, conns = [], []
+    for _ in range(min(a.workers, len(starts))):
+        rc, wc = ctx.Pipe(duplex=False)
+        p = ctx.Process(target=scan_worker, args=(a, starts, r1, order, N, J, G_, igm, locks, nxt, wc), daemon=True)
+        p.start()
+        wc.close()
+        pr.append(p); conns.append(rc)
+    done = {}
+    live = list(conns)
+    while live:
+        for x in mp.connection.wait(live + [p.sentinel for p in pr if p.exitcode is None], timeout=60):
+            if x in live:
+                try:
+                    q, n, sV, sVtb = x.recv()
+                except EOFError:
+                    live.remove(x)
+                    continue
+                done[q] = (n, sV, sVtb)
+                if len(done) % max(1, len(starts) // 50) == 0:
+                    el, nc = time.time() - t0, sum(v[0] for v in done.values())
+                    print(f"  rows {nc:,}/{r1 - r0:,}: {el / 60:.1f} min, ~{el * (r1 - r0) / nc / 3600:.1f} h total", flush=True)
+        bad = [p.exitcode for p in pr if p.exitcode not in (None, 0)]
+        if bad:                                        # a dead process may hold a lock: stop all of them
+            for p in pr:
+                p.terminate()
+            sys.exit(f"ERROR: a scan process ended with exit code {bad[0]} (negative: signal; -9: usually memory)")
+    for p in pr:
+        p.join()
+    bad = [p.exitcode for p in pr if p.exitcode != 0]
+    if bad or sorted(done) != list(range(len(starts))):
+        sys.exit(f"ERROR: {len(done)} of {len(starts)} blocks done, exit codes {bad}")
+    sV = sVtb = 0.0
+    for q in range(len(starts)):                       # in the order of the rows
+        sV += done[q][1]; sVtb += done[q][2]
+    return G_, sV, sVtb, sum(v[0] for v in done.values())
+
+
 def scan(a):
     """one task: rows task::ntask blocks of the snapshot -> 640^3 sums (whole box) and the cells of the cubes"""
     S = Snapshot(a.snapdir, a.snap, a.gas_file)
     P = Phys(S, a.line, a.spin_model)
     box = S.box
+    if a.workers < 1 or a.chunk < 1:
+        sys.exit("ERROR: --workers and --chunk must be positive")
+    if a.workers > 1 and a.n_cube:
+        sys.exit("ERROR: --workers needs --n-cube 0 (the cells of the cubes are kept by the one-process scan)")
     os.makedirs(a.out, exist_ok=True)
     out = os.path.join(a.out, f"scan_{a.line}_{a.snap:03d}_{a.task:03d}.hdf5")
     if not 0 <= a.task < a.ntask:
         sys.exit(f"ERROR: --task {a.task} outside 0..{a.ntask - 1} (--ntask {a.ntask})")
     edges = np.linspace(0, S.n, a.ntask + 1).astype(np.int64)
     r0, r1 = int(edges[a.task]), int(edges[a.task + 1])
-    if os.path.exists(out):                       # reuse only a task file of the same run (audit 2026-11-19)
+    if os.path.exists(out) and not a.no_write:    # reuse only a task file of the same run (audit 2026-11-19)
         with h5py.File(out, "r") as f:
             fa = dict(f.attrs)
         un = check_tag(fa, a, out, {"snap": a.snap, "rows": (r0, r1), "n_cube": a.n_cube, "cube_side": a.cube_side,
@@ -462,9 +602,11 @@ def scan(a):
     grids = list(GRIDS if a.grids == "full" else GRIDS_SLIM)
     igm = {f"V_tb_lt{c:g}": c for c in (a.igm_cuts or [])}          # IGM-only signal: cells with 1 + delta < cut
     grids += list(igm)
-    G_ = {g: np.zeros(N**3, np.float64) for g in grids}
+    if a.workers == 1:
+        G_ = {g: np.zeros(N**3, np.float64) for g in grids}
     part = out + ".part"
-    fo = h5py.File(part, "w")
+    # --no-write: an HDF5 file in memory only
+    fo = h5py.File(part, "w", driver="core", backing_store=False) if a.no_write else h5py.File(part, "w")
     fo.attrs.update({"snap": a.snap, "z": S.z, "line": a.line, "order": order, "rows": (r0, r1), "n_cube": a.n_cube,
                      "cube_side": a.cube_side, "seed": a.seed, "render_snap": a.render_snap, "grids": a.grids,
                      "igm_cuts": list(a.igm_cuts or []), "rho_mean": P.rho_mean, **Jinfo,
@@ -475,7 +617,10 @@ def scan(a):
     cg = {}
     CF = ("pos", "m", "rho", "V", "T", "xHII", "fII", "fIII", "J", "tb")
     t0, sV, sVtb, ncell = time.time(), 0.0, 0.0, 0
-    for i0 in range(r0, r1, a.chunk):
+    if a.workers > 1:
+        print(f"{a.workers} processes, blocks of {a.chunk:,} rows", flush=True)
+        G_, sV, sVtb, ncell = scan_parallel(a, S, r0, r1, order, N, J, grids, igm, t0)
+    for i0 in range(r0, r1, a.chunk) if a.workers == 1 else ():
         i1 = min(r1, i0 + a.chunk)
         c = prep_cells(S, i0, i1)
         i, j, k = render_index(c["pos"], box, N, order)
@@ -483,12 +628,9 @@ def scan(a):
         c["tb"] = P.tb(c["rho"], c["T"], c["xHII"], c["fII"], c["fIII"], c["J"])
         lin = (i * N + j) * N + k
         del i, j, k
-        wts = {"V": lambda: c["V"], "V_tb": lambda: c["V"] * c["tb"], "m": lambda: c["m"], "m_T": lambda: c["m"] * c["T"],
-               "m_xHII": lambda: c["m"] * c["xHII"], "m_fHeII": lambda: c["m"] * c["fII"]}
         dl = c["rho"] / P.rho_mean
         for g in grids:
-            w = (c["V"] * c["tb"] * (dl < igm[g])) if g in igm else wts[g]()
-            G_[g] += np.bincount(lin, w, minlength=N**3)
+            G_[g] += np.bincount(lin, grid_weight(g, c, dl, igm), minlength=N**3)
         sV += c["V"].sum(); sVtb += (c["V"] * c["tb"]).sum(); ncell += i1 - i0
         # cells of the cubes (cube lattice in coordinate axes)
         cl = np.floor(c["pos"] * (Nc / box)).astype(np.int64) % Nc // a.cube_side
@@ -510,6 +652,12 @@ def scan(a):
         if (i0 - r0) // a.chunk % 20 == 0:
             el = time.time() - t0
             print(f"  rows {i1 - r0:,}/{r1 - r0:,}: {el / 60:.1f} min, ~{el * (r1 - r0) / (i1 - r0) / 3600:.1f} h total", flush=True)
+    if a.no_write:
+        print(f"--no-write: {ncell:,} cells, {(time.time() - t0) / 60:.2f} min; sum V {sV:.15e}, sum V dT_b {sVtb:.15e}")
+        for g in grids:                                # Sum G^2 depends on which pixel each cell went to
+            print(f"  {g:12s} sum {G_[g].sum():.15e}  sum of squares {np.dot(G_[g], G_[g]):.15e}  pixels > 0: {np.count_nonzero(G_[g]):,}")
+        fo.close()
+        return
     for g in grids:
         dt = np.float64 if (g == "V_tb" and a.grids == "full") else np.float32      # IGM grids: float32
         fo.create_dataset(g, data=G_[g].reshape(N, N, N).astype(dt))
@@ -766,6 +914,8 @@ def main():
     q.add_argument("--task", type=int, required=True)
     q.add_argument("--ntask", type=int, required=True)
     q.add_argument("--chunk", type=int, default=20_000_000, help="rows per read")
+    q.add_argument("--workers", type=int, default=1, help="processes sharing the rows and the grids of this task (needs --n-cube 0)")
+    q.add_argument("--no-write", action="store_true", help="timing and check run: print the totals of the grids, write no file")
     q.add_argument("--n-cube", type=int, default=64)
     q.add_argument("--cube-side", type=int, default=16, help="cube side in pixels of the N/2 grid (320^3 for Lumina; divides it)")
     q.add_argument("--seed", type=int, default=12345)
