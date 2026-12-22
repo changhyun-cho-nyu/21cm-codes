@@ -23,6 +23,10 @@
 # When every piece is done, one merge job per render:
 #   MERGE=1 RENDERS="He:624 H:360 He:660" sbatch --array=0-2 --cpus-per-task=16 --time=04:00:00 mfp/run_mfp_split.sh
 #   -> $OUT_ROOT/LUMINA_{hydrogen,helium}_Vol/mfp_NNN.hdf5
+# FAST=1: the pieces use the fast ray loop (mfp/lumina-mfp-fast.cc, 2026-12-22; build: bash mfp/build_mfp_fast.sh). It
+# gives bit-for-bit the same slab files (check on the real renders: mfp/run_check_fast.sh), so slabs of both versions can be merged. The merge itself takes no FAST.
+# Timing and check, writes no data: both loops on one row in EVERY (default 10) of slab TIME_SLAB, every ray compared:
+#   FAST=1 TIME_SLAB=640 RENDERS="H:360 He:660" sbatch --array=0-1 --time=06:00:00 mfp/run_mfp_split.sh
 # The slab files ($OUT/.slabs_NNN, 10 MB each) and the checkpoint are kept.
 
 OUT_ROOT=${OUT_ROOT:-/orcd/data/mvogelsb/004/chcho/mfp_1280}
@@ -40,14 +44,22 @@ set -eo pipefail
 cd "$SLURM_SUBMIT_DIR"
 T=${SLURM_ARRAY_TASK_ID:?submit as an array}
 NP=$((NGRID / BLOCK))
-if [ "${MERGE:-0}" = 1 ]; then I=$T; NT=${#LIST[@]}; else I=$((T / NP)); NT=$((NP * ${#LIST[@]})); fi
+if [ -n "$TIME_SLAB" ]; then
+    [ "${FAST:-0}" = 1 ] && [ "${MERGE:-0}" != 1 ] || { echo "ERROR: TIME_SLAB needs FAST=1 and no MERGE"; exit 1; }
+fi
+if [ "${MERGE:-0}" = 1 ] || [ -n "$TIME_SLAB" ]; then I=$T; NT=${#LIST[@]}; else I=$((T / NP)); NT=$((NP * ${#LIST[@]})); fi
 [ "$T" -lt "$NT" ] || { echo "ERROR: task $T, but only $NT tasks for RENDERS=\"$RENDERS\""; exit 1; }
 LINE=${LIST[$I]%%:*}; S=$((10#${LIST[$I]##*:})); S3=$(printf %03d "$S")
 
-EXE=mfp/lumina-mfp-split-$LINE
-[ -x "$EXE" ] || { echo "ERROR: no $EXE: run bash mfp/build_mfp_split.sh first"; exit 1; }
-for F in mfp/lumina-mfp-split.cc mfp/lumina-mfp-hist-grid.cc; do
-    [ "$EXE" -nt "$F" ] || { echo "ERROR: $EXE is older than $F: rebuild (bash mfp/build_mfp_split.sh)"; exit 1; }
+if [ "${FAST:-0}" = 1 ] && [ "${MERGE:-0}" != 1 ]; then
+    V=v3; ! grep -m1 '^flags' /proc/cpuinfo | grep -qw avx512vl || V=v4
+    EXE=mfp/lumina-mfp-fast-$LINE-$V; SRC=mfp/lumina-mfp-fast.cc; BUILD=mfp/build_mfp_fast.sh
+else
+    EXE=mfp/lumina-mfp-split-$LINE; SRC=mfp/lumina-mfp-split.cc; BUILD=mfp/build_mfp_split.sh
+fi
+[ -x "$EXE" ] || { echo "ERROR: no $EXE: run bash $BUILD first"; exit 1; }
+for F in $SRC mfp/lumina-mfp-hist-grid.cc; do
+    [ "$EXE" -nt "$F" ] || { echo "ERROR: $EXE is older than $F: rebuild (bash $BUILD)"; exit 1; }
 done
 module load gcc openmpi/4.1.4 hdf5 >/dev/null 2>&1 || true
 export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-64}
@@ -58,6 +70,11 @@ if [ $LINE = H ]; then OUT=$OUT_ROOT/LUMINA_hydrogen_Vol; else OUT=$OUT_ROOT/LUM
 F=$OUT/mfp_$S3.hdf5
 SLABS=$OUT/.slabs_$S3
 CKDIR=$OUT/.ckpt_$S3                       # of the single-node run (it may not exist)
+if [ -n "$TIME_SLAB" ]; then
+    echo "timing MFP $LINE render $S, slab $TIME_SLAB, $(date), commit $(git rev-parse --short HEAD), $EXE, $(grep -m1 'model name' /proc/cpuinfo)"
+    MFP_CKPT_DIR=$CKDIR "./$EXE" time "$REN" "$SLABS" $S "$TIME_SLAB" "${EVERY:-10}"
+    exit 0
+fi
 [ -f "$F" ] && { echo "$F exists: skipped"; exit 0; }
 mkdir -p "$SLABS"
 
@@ -74,7 +91,7 @@ if [ "${MERGE:-0}" = 1 ]; then
     echo "done $(date) -> $F"
 else
     P=$((NP - 1 - T % NP)); A=$((P * BLOCK)); B=$((A + BLOCK - 1))
-    echo "MFP $LINE render $S, slabs $A-$B -> $SLABS, $(date), commit $(git rev-parse --short HEAD), $OMP_NUM_THREADS threads"
+    echo "MFP $LINE render $S, slabs $A-$B -> $SLABS, $(date), commit $(git rev-parse --short HEAD), $OMP_NUM_THREADS threads, $EXE"
     MFP_CKPT_DIR=$CKDIR "./$EXE" slabs "$REN" "$SLABS" $S $A $B
     echo "done $(date): $(ls "$SLABS" | grep -c '^slab_.*[0-9]\.hdf5$' || true) slab files of render $S"
 fi
