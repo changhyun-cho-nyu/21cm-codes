@@ -20,7 +20,9 @@ Method (approximation: J_star,j(x) = R_j(z) J_star,fid(x) in every pixel)
          second order (through the non-linear T_S for H, through its correlation with dT_b/dJ for He).
 2. map640 --snap N : 21 cm, 640^3 render pixels (low z): dT_b for J = R_j J_star + J_AGN in every pixel, all 14
          variants (fiducial + 13 Z) in one read of the fields; the fiducial mean is checked against the production RIN
-         map (--rin).
+         map (--rin). Also on ren_1280 (2026-12-23): J on the coarser grid the map was made with (attribute J_grid of
+         the RIN map, 640) is repeated over its cells, as PS_21cm_mpi.c does; output H1280_NNN.csv, source map1280.
+         --nproc N: N processes share the slabs; the sums are added in slab order, so the result does not depend on N.
 3. box --line L --snap N --task T : gas cells (H at z >= 8, He at z <= 10), EVERY cell of the full snapshot (user,
          2026-11-24: whole box, no cubes or other samples). The rows are the gas-cell scan's row blocks
          (test_cells_Tb.py, cell_test[_H]_NN/scan_L_NNN_*.hdf5), each split into --split tasks; J of each cell =
@@ -31,7 +33,8 @@ Method (approximation: J_star,j(x) = R_j(z) J_star,fid(x) in every pixel)
    box-merge --line L --snap N : sums all tasks (they must tile the snapshot once) -> whole-box <dT_b> per variant;
          check: every scan block's fiducial sum V and sum V dT_b must equal the gas-cell scan's (same cells, J,
          physics), to --tol-sum.
-4. table : every box-merge result and map640 row -> one CSV (+ PNG with --png).
+4. table : every box-merge result and map640 row -> one CSV (+ PNG with --png). --box-dir: the box results of another
+         directory (the gas-cell rows do not depend on the grid of the map rows).
 
 Usage (ORCD; job scripts run_metal_*.sh)
 -----
@@ -61,6 +64,7 @@ except ImportError:
     pass
 
 import check_J_mean as CJ
+from tb_physics import X_H, M_H
 
 LINES = ("H", "He")
 NU_LL = {"H": CJ.NU_LL, "He": 1.31583e16}           # compute_Jalpha.c / compute_Jalpha_He.c
@@ -329,6 +333,13 @@ def R_of(Rtab, line, snap, z_check=None):
     return np.concatenate([[1.0], R])                              # variant 0 = fiducial
 
 
+def repeat_J(arr, planes, N):
+    """planes (indices of the N^3 render) of a J map on a coarser N_J^3 grid, each value repeated over its (N/N_J)^3 cells"""
+    nrep = N // arr.shape[0]
+    j = np.arange(N) // nrep
+    return arr[planes // nrep][:, j][:, :, j]
+
+
 def load_3d(path, expect_z=None):
     with h5py.File(path, "r") as f:
         d = CJ_first_3d(f)
@@ -340,11 +351,44 @@ def load_3d(path, expect_z=None):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# 2. 21 cm on the 640^3 render pixels
+# 2. 21 cm on the render pixels (640^3 or 1280^3)
 # ---------------------------------------------------------------------------------------------------------------------
+_M = {}                                                # map640: what the slab function needs (forked workers inherit it)
+
+
+def _map_slab(i0):
+    """sum of dT_b over the planes i0 .. i0 + planes - 1 for every variant, and the number of pixels"""
+    m = _M
+    N, z, L, R = m["N"], m["z"], m["L"], m["R"]
+    if m.get("pid") != os.getpid():                    # each process opens its own files (HDF5 handles do not survive a fork)
+        m["pid"], m["files"] = os.getpid(), {}
+    files = m["files"]
+
+    def fld(name):
+        if name not in files:
+            files[name] = h5py.File(m["paths"][name], "r")
+        return files[name][name]
+    sl = slice(i0, min(N, i0 + m["planes"]))
+    take = lambda arr: arr[sl].astype(np.float64)
+    rho = take(fld("Density"))
+    T = take(fld("Temperature"))
+    xHII = take(fld("HII_Fraction"))
+    fII = take(fld("HeII_Fraction"))
+    fIII = take(fld("HeIII_Fraction"))
+    if m["Js"].shape[0] == N:
+        js_, ja_ = take(m["Js"]), take(m["Ja"])
+    else:
+        pl = np.arange(sl.start, sl.stop)
+        js_, ja_ = (repeat_J(m[k], pl, N).astype(np.float64) for k in ("Js", "Ja"))
+    sig = rho * (1.0 - xHII) / m["rho_mean"]
+    nH = X_H * rho * m["rho_unit"] * (1.0 + z)**3 / M_H
+    out = np.array([L.tb(sig, nH, T, xHII, fII, fIII, R[v] * js_ + ja_)[0].sum() for v in range(len(R))])
+    return i0, out, rho.size
+
+
 def cmd_map640(a):
     from check_Tb_maps import field_path
-    from tb_physics import Line, X_H, M_H, OMEGA_L_DEFAULT
+    from tb_physics import Line, OMEGA_L_DEFAULT
     Zg, Rtab = read_R(a.rcsv)
     d, s = a.dir, a.snap
     with h5py.File(os.path.join(d, "All", f"All_{s:03d}.hdf5"), "r") as f:
@@ -370,40 +414,50 @@ def cmd_map640(a):
     for i0 in range(0, N, 32):
         rho_mean += fld("Density")[i0:i0 + 32].astype(np.float64).sum()
     rho_mean /= float(N)**3
-    L = Line("H", z, h, om, ob, ol, spin_model=1)
+    for f in files.values():                           # nothing open when the workers fork
+        f.close()
+    files.clear()
+    L = Line("H", z, h, om, ob, ol, spin_model=1, solver=a.solver)
     Js, Ja = load_3d(js, z), load_3d(ja, z)
-    if Js.shape != (N,) * 3 or Ja.shape != (N,) * 3:
-        sys.exit("ERROR: J shape differs from the render")
+    NJ = N                                             # the J grid of the production map
+    if a.rin:
+        with h5py.File(a.rin, "r") as f:
+            dd = f["rin"] if "rin" in f else CJ_first_3d(f)
+            if dd.shape != (N,) * 3:
+                sys.exit(f"ERROR: {a.rin} has shape {dd.shape}, the render is {N}^3")
+            NJ = int(dd.attrs.get("J_grid", N))
+    if Js.shape != (NJ,) * 3 or Ja.shape != (NJ,) * 3 or N % NJ:
+        sys.exit(f"ERROR: J shapes {Js.shape}, {Ja.shape}; the map was made with J on the {NJ}^3 grid, render {N}^3")
     st = 1                                             # every pixel (no subsampling)
-    print(f"render {s} (z = {z:.4f}, N = {N}) in {d}; J {js} + {ja}; stride {st}; R = " +
-          " ".join(f"{r:.4f}" for r in R[1:]), flush=True)
+    print(f"render {s} (z = {z:.4f}, N = {N}) in {d}; J {js} + {ja} ({NJ}^3); every pixel; solver {a.solver}; "
+          f"{a.nproc} processes, {a.planes} planes per slab; R = " + " ".join(f"{r:.4f}" for r in R[1:]), flush=True)
     nv = len(R)
     S = np.zeros(nv)
     npix = 0
     t0 = time.time()
-    for i0 in range(0, N, a.planes):
-        sl = slice(i0, min(N, i0 + a.planes))
-        sub = (slice(None, None, st), slice(None, None, st)) if st > 1 else (slice(None), slice(None))
-        pl = np.arange(sl.start, sl.stop)
-        pl = pl[pl % st == 0]
-        if pl.size == 0:
-            continue
-        take = lambda arr: arr[pl.min():pl.max() + 1:st][(slice(None),) + sub].astype(np.float64)
-        rho = take(fld("Density"))
-        T = take(fld("Temperature"))
-        xHII = take(fld("HII_Fraction"))
-        fII = take(fld("HeII_Fraction"))
-        fIII = take(fld("HeIII_Fraction"))
-        js_, ja_ = take(Js), take(Ja)
-        sig = rho * (1.0 - xHII) / rho_mean
-        nH = X_H * rho * rho_unit * (1.0 + z)**3 / M_H
-        for v in range(nv):
-            S[v] += L.tb(sig, nH, T, xHII, fII, fIII, R[v] * js_ + ja_)[0].sum()
-        npix += rho.size
-        if (i0 // a.planes) % 5 == 0:
+    _M.clear()
+    _M.update(N=N, z=z, L=L, R=R, Js=Js, Ja=Ja, rho_mean=rho_mean, rho_unit=rho_unit, planes=a.planes,
+              paths={k: field_path(d, k, s) for k in ("Density", "Temperature", "HII_Fraction", "HeII_Fraction", "HeIII_Fraction")})
+    starts = list(range(0, N, a.planes))
+    if a.nproc > 1:
+        import concurrent.futures as cf
+        import multiprocessing as mp
+        pool = cf.ProcessPoolExecutor(a.nproc, mp_context=mp.get_context("fork"))   # a killed worker raises, it does not hang
+        res = pool.map(_map_slab, starts)
+    else:
+        res = map(_map_slab, starts)
+    every = max(1, len(starts) // 20)
+    for n, (i0, dS, np_) in enumerate(res):            # in slab order
+        S += dS
+        npix += np_
+        if n % every == 0:
             el = time.time() - t0
-            print(f"  planes {sl.start}-{sl.stop - 1}: {el / 60:.1f} min, ~{el * N / sl.stop / 60:.1f} min total; "
+            print(f"  slab {n + 1}/{len(starts)}: {el / 60:.1f} min, ~{el * len(starts) / (n + 1) / 60:.1f} min total; "
                   f"<dT_b> so far fid {S[0] / npix:+.5f} mK", flush=True)
+    if a.nproc > 1:
+        pool.shutdown()
+    if npix != N**3:
+        sys.exit(f"ERROR: {npix} pixels summed, not {N}^3")
     m = S / npix
     mmap = np.nan
     if a.rin:
@@ -423,13 +477,14 @@ def cmd_map640(a):
     # every pixel: the means themselves
     glob_ = (mmap + (m - m[0])) if (st > 1 and np.isfinite(mmap)) else m
     os.makedirs(a.out, exist_ok=True)
-    fn = os.path.join(a.out, f"H640_{s:03d}.csv")
-    with open(fn, "w", newline="") as fo:
+    fn = os.path.join(a.out, f"H{N}_{s:03d}.csv")
+    with open(fn + ".part", "w", newline="") as fo:            # renamed when complete: a killed job leaves no result file
         w = csv.writer(fo)
         w.writerow(["line", "source", "snap", "z", "stride", "npix", "map_mean", "fid_here"] +
                    [f"dTb_{j:02d}" for j in range(len(Zg))] + [f"R_{j:02d}" for j in range(len(Zg))])
-        w.writerow(["H", "map640", s, repr(z), st, npix, repr(float(mmap)), repr(float(m[0]))] +
+        w.writerow(["H", f"map{N}", s, repr(z), st, npix, repr(float(mmap)), repr(float(m[0]))] +
                    [repr(float(x)) for x in glob_[1:]] + [repr(float(x)) for x in R[1:]])
+    os.replace(fn + ".part", fn)
     print(f"  <dT_b> [mK]: fiducial {glob_[0]:+.5f}; " + ", ".join(f"Z={zlabel(Zg[j])} {glob_[1 + j]:+.5f}" for j in range(len(Zg))))
     print(f"wrote {fn} ({(time.time() - t0) / 60:.1f} min)")
 
@@ -777,16 +832,27 @@ def cmd_box_merge(a):
 # ---------------------------------------------------------------------------------------------------------------------
 def cmd_table(a):
     rows = []
-    for p in sorted(glob.glob(os.path.join(a.out, "H640_*.csv")) + glob.glob(os.path.join(a.out, "box_*", "box_*_[0-9]*.csv"))):
+    maps = sorted(glob.glob(os.path.join(a.out, "H[0-9]*_*.csv")))
+    grids = {os.path.basename(p).split("_")[0] for p in maps}
+    if len(grids) > 1:
+        sys.exit(f"ERROR: {a.out} has map rows of different grids ({', '.join(sorted(grids))}): one directory per grid")
+    boxd = a.box_dir or a.out
+    boxes = sorted(glob.glob(os.path.join(boxd, "box_*", "box_*_[0-9]*.csv")))
+    print(f"{len(maps)} map rows ({', '.join(grids) or 'none'}) from {a.out}; {len(boxes)} gas-cell rows from {boxd}")
+    for p in maps + boxes:
         with open(p) as f:
-            rows += list(csv.DictReader(f))
+            new = list(csv.DictReader(f))
+        if not new:
+            sys.exit(f"ERROR: {p} has no row")
+        rows += new
     if not rows:
         sys.exit(f"nothing in {a.out}")
     nZ = sum(1 for k in rows[0] if k.startswith("dTb_"))
     out = []
     for r in rows:
-        fid = float(r["map_mean"]) if r["source"] == "map640" else float(r["box_fid"])
-        if r["source"] == "map640" and not np.isfinite(fid):
+        is_map = r["source"].startswith("map")
+        fid = float(r["map_mean"]) if is_map else float(r["box_fid"])
+        if is_map and not np.isfinite(fid):
             fid = float(r["fid_here"])
         out.append(dict(line=r["line"], source=r["source"], snap=int(r["snap"]), z=float(r["z"]), fiducial=fid,
                         **{f"dTb_{j:02d}": float(r[f"dTb_{j:02d}"]) for j in range(nZ)},
@@ -845,15 +911,18 @@ def main():
     r.add_argument("--order", type=int, default=6)
     r.add_argument("--tol-w", type=float, default=1e-4)
     r.add_argument("--out", required=True)
-    m = sub.add_parser("map640", help="21 cm global on the 640^3 pixels, 14 variants")
+    m = sub.add_parser("map640", help="21 cm global on the render pixels (ren_640 or ren_1280), 14 variants")
     m.add_argument("--snap", type=int, required=True)
-    m.add_argument("--dir", required=True, help="ren_640 directory of the snapshot")
+    m.add_argument("--dir", required=True, help="ren_640 or ren_1280 directory of the snapshot")
     m.add_argument("--rcsv", required=True)
     m.add_argument("--jdir", nargs="+", default=[])
     m.add_argument("--J-star"); m.add_argument("--J-agn")
     m.add_argument("--rin", help="production RIN_N.hdf5 (SPIN_MODEL 1) to check the fiducial mean")
     m.add_argument("--planes", type=int, default=8)
     m.add_argument("--tol-map", type=float, default=1e-4)
+    m.add_argument("--nproc", type=int, default=1, help="processes sharing the slabs (same result for any number)")
+    m.add_argument("--solver", choices=["bisect", "fast"], default="bisect",
+                   help="T_S solver: tb_physics.solve_ts_wf (default) or solve_ts_wf_fast (as the gas-cell rows)")
     m.add_argument("--out", required=True)
     for nm in ("box", "box-merge"):
         c = sub.add_parser(nm, help="every gas cell of a full snapshot, 16 variants (fid, 13 Z, no_star, no_J)" if nm == "box" else
@@ -882,6 +951,7 @@ def main():
             c.add_argument("--tol-sum", type=float, default=1e-6)
     t = sub.add_parser("table")
     t.add_argument("--out", required=True)
+    t.add_argument("--box-dir", help="directory of the gas-cell results box_H/, box_He/ (default: --out)")
     t.add_argument("--png", action="store_true")
     a = p.parse_args()
     {"R": cmd_R, "map640": cmd_map640, "box": cmd_box, "box-merge": cmd_box_merge, "table": cmd_table}[a.cmd](a)

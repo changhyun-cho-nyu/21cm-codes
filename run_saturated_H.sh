@@ -21,13 +21,21 @@
 # constants used here reproduce it; it stops if they do not.
 # Output: $OUT/PS_{sat,tk}_<snap>.out, $OUT/saturated_H_<snap>.npz, logs/satH_<job>_<task>.out (summary).
 #   mkdir -p logs && sbatch run_saturated_H.sh
+# RES=1280 (user, 2026-12-23): the ren_1280 fields and the 1280^3 maps (Tb_maps_1280/H_real_wf, J at 640^3), only the eight
+# renders below z = 8 of the appendix figure (z >= 8 comes from the gas cells) -> saturated_H_1280/:
+#   RES=1280 sbatch --array=0-7 --mem=160G --time=2-00:00:00 run_saturated_H.sh
 
 U=/orcd/data/mvogelsb/004/chcho
-R=${R:-/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL/Flagship_new/postprocessing/ren_640}
-H=${H:-$U/Tb_maps_prod/H_real_wf}
-J_DIR=${J_DIR:-$U/Jalpha}
-OUT=${OUT:-$U/saturated_H}
+RES=${RES:-640}
 SNAPS=(156 177 184 203 209 220 242 264 283 300 318 338 364)
+case $RES in
+    640)  H=${H:-$U/Tb_maps_prod/H_real_wf}; OUT=${OUT:-$U/saturated_H} ;;
+    1280) H=${H:-$U/Tb_maps_1280/H_real_wf}; OUT=${OUT:-$U/saturated_H_1280}; SNAPS=(220 242 264 283 300 318 338 364)
+          case "$OUT" in *1280*) ;; *) echo "RES=1280: OUT must be a 1280 directory, not $OUT"; exit 1 ;; esac ;;
+    *) echo "RES must be 640 or 1280"; exit 1 ;;
+esac
+R=${R:-/orcd/data/mvogelsb/005/mkilab001/mvogelsblab003/Lab/Thesan-XL/Flagship_new/postprocessing/ren_$RES}
+J_DIR=${J_DIR:-$U/Jalpha}
 
 source ~/.bashrc
 conda activate jupyter_env
@@ -36,6 +44,7 @@ cd "${SLURM_SUBMIT_DIR:-$PWD}"
 [ -f saturated_H.py ] || { echo "submit from the 21cm-codes directory"; exit 1; }
 mkdir -p "$OUT"
 S=${SNAPS[${SLURM_ARRAY_TASK_ID:-0}]}
+[ -n "$S" ] || { echo "no render for array task $SLURM_ARRAY_TASK_ID (${#SNAPS[@]} renders for RES=$RES)"; exit 1; }
 echo "host $(hostname), $(date), commit $(git rev-parse --short HEAD), render $S"
 for f in "$H/RIN_$S.hdf5" "$J_DIR/Jalpha_H_$S.hdf5" "$J_DIR/Jalpha_AGN_H_$S.hdf5"; do
     [ -f "$f" ] || { echo "missing $f"; exit 1; }
