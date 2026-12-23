@@ -105,7 +105,10 @@ def units(hd):
 def cone_tb(cone, line, J, chunk=256, spin_model=1, extras=False):
     """delta T_b [mK for line="H", uK for "He"] of every light-cone cell; J broadcastable to cone["Density"].
     extras=True (21 cm, spin_model 1 only; lightcone_global.py): also returns {"TS", "xc", "xa"} (float32, same shape;
-    xa = x_alpha with S~_alpha), from the same Line.tb call, so delta T_b is unchanged."""
+    xa = x_alpha with S~_alpha), from the same Line.tb call, so delta T_b is unchanged.
+    Pixels without gas (Density = Temperature = 0 in the light-cone file) get delta T_b = 0 (user, 2026-12-23: first one
+    met on rlc_5120 at z = 5.17); with extras=True they are an error, since T_S, x_c and x_alpha have no value there.
+    Any other Density or Temperature <= 0 is an error."""
     hd = cone["header"]
     h, om, ob = float(hd["HubbleParam"]), float(hd["Omega0"]), float(hd["OmegaBaryon"])
     ol = float(hd.get("OmegaLambda", OMEGA_L_DEFAULT))
@@ -113,9 +116,12 @@ def cone_tb(cone, line, J, chunk=256, spin_model=1, extras=False):
 
     rho, T, xHII = cone["Density"], cone["Temperature"], cone["HII_Fraction"]
     fII, fIII = cone["HeII_Fraction"], cone["HeIII_Fraction"]
+    empty = (rho == 0) & (T == 0)
     for name, a in (("Density", rho), ("Temperature", T)):
-        if np.any(a <= 0):
-            raise ValueError(f"{np.count_nonzero(a <= 0)} cells with {name} <= 0")
+        bad = (a <= 0) & (extras | ~empty)
+        if np.any(bad):
+            raise ValueError(f"{np.count_nonzero(bad)} cells with {name} <= 0")
+    any_empty = bool(empty.any())
     if max(fII.max(), fIII.max()) > 1.05 * Y_HE:
         raise ValueError(f"He fractions up to {max(fII.max(), fIII.max()):.4f} > 1.05 y = {1.05 * Y_HE:.4f}: "
                          "not per H nucleus as assumed")
@@ -129,10 +135,15 @@ def cone_tb(cone, line, J, chunk=256, spin_model=1, extras=False):
         L = Line(line, z[j0:j0 + chunk], h, om, ob, ol, spin_model=spin_model)   # z per slice, broadcast
         r, xh = rho[s].astype(np.float64), xHII[s].astype(np.float64)
         f2, f3 = fII[s].astype(np.float64), fIII[s].astype(np.float64)
+        t = T[s].astype(np.float64)
+        if any_empty:                                             # stand-in values, only so that the solver runs
+            r[empty[s]], t[empty[s]] = rho_mean, 100.0
         nH = X_H * r * rho_unit * (1.0 + L.z)**3 / M_H           # proper cm^-3
         sig = r * (1.0 - xh) / rho_mean if line == "H" else (f2 / Y_HE) * r / rho_mean
-        res = L.tb(sig, nH, T[s].astype(np.float64), xh, f2, f3, J[s].astype(np.float64), full=extras)
+        res = L.tb(sig, nH, t, xh, f2, f3, J[s].astype(np.float64), full=extras)
         out[s] = res[0]
+        if any_empty:
+            out[s][empty[s]] = 0.0
         if extras:
             ex["xc"][s], ex["xa"][s], ex["TS"][s] = res[1], res[2], res[3]["TS"]
     return (out, ex) if extras else out

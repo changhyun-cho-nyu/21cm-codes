@@ -219,6 +219,11 @@ def main():
                     ffile[k][:, :, c0:c1] = cone[k]
                 ffile["done"][c0:c1] = True
                 ffile.flush()
+            nogas = np.argwhere(cone["Density"] == 0)              # cone_tb: delta T_b = 0 there
+            if len(nogas):
+                at = ", ".join(str((int(i) + (a.rows[0] if a.rows else 0), int(j), int(k) + c0)) for i, j, k in nogas[:10])
+                print(f"  slices {c0:4d} - {c1 - 1:4d}: {len(nogas)} pixels without gas, dT_b = 0; (ix, iy, slice) = {at}"
+                      f"{' ...' if len(nogas) > 10 else ''}", flush=True)
             for line in todo:
                 J, _ = cone_J(cone, line, sel, time="linear", outside="hold", jdir=a.jdir, tag=a.tag, verbose=False)
                 tb = cone_tb(cone, line, J, spin_model=a.spin_model)
