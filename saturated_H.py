@@ -134,7 +134,8 @@ def main():
         D2C = t[:, 1] * (float(head[2]) / float(head[3]))**2
         use = (t[:, 3] > 0) & (cnt > 0)
         r = D2C[use] / res["D2_prod"][use]
-        same = np.array_equal(t[:, 3] > 0, cnt > 0) and np.array_equal(t[use, 3], cnt[use])
+        cntC = np.array([float(f"{c:g}") for c in cnt])               # the C file prints the counts with %g (6 digits)
+        same = np.array_equal(t[:, 3], cntC)
         print(f"  production spectrum vs {cfile}: mode counts {'identical' if same else 'DIFFER'}, "
               f"Delta^2_C / here {np.median(r):.6f} (range {r.min():.6f}-{r.max():.6f})")
         if not same or np.max(np.abs(r - 1)) > 1e-3:
