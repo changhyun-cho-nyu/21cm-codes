@@ -72,21 +72,26 @@ static void st_need(int g, double R_need) {
     H5Dclose(d1); H5Dclose(d2); H5Fclose(f);
     if (R_need > 1.01 * ST_R[ST_NR - 1]) st_die("the radii stop too early in", ST_PATH);
 #ifdef TRANSMISSION_DIR
-    double worst = 0, rw = 0;            /* the same rays from both ends: the box-mean optical depths must agree */
+    /* the same rays from both ends: the box-mean optical depths must agree, to 15%. Within 8 voxels to 25% only: the receiver
+       side starts its rays on voxel corners and samples every half voxel, so it misses part of the absorption there (158 at
+       1280^3: 13.7% at 2 voxels, 4% at 8, 2% from 35 on). It enters only this check, not J. */
+    double worst[2] = {0, 0}, rw[2] = {0, 0}; const double lim[2] = {0.25, 0.15};              /* within 8 voxels, beyond */
     for (int q = 0; q < ST_NR; q++) {
-        if (ST_R[q] < 1.99 * ST_BOX / ST_M) continue;          /* below two voxels the receiver side is only interpolated */
+        const double x = ST_R[q] * ST_M / ST_BOX;              /* radius in voxels */
+        if (x < 1.99) continue;                                /* below two voxels the receiver side is only interpolated */
         double m = trans_mean(g, ST_R[q]);
         if (m < 1e-3 && ST_MEAN[q] < 1e-3) continue;           /* no light left: only ray noise */
-        double e = log(ST_MEAN[q]) / log(m) - 1;
-        if (fabs(e) > fabs(worst)) { worst = e; rw = ST_R[q]; }
+        double e = log(ST_MEAN[q]) / log(m) - 1; const int far = x >= 8;
+        if (!(fabs(e) <= fabs(worst[far]))) { worst[far] = e; rw[far] = ST_R[q]; }
+        if (!(fabs(worst[far]) < lim[far])) {
+            fprintf(stderr, "ERROR: source transmission: %s and %s do not have the same absorbers: the mean optical depths differ "
+                    "by %.1f%% at %.2f cMpc (limit %.0f%%)\n", ST_PATH, TR_FILE, 100 * worst[far], rw[far], 100 * lim[far]);
+            MPI_Abort(MPI_COMM_WORLD, 1);
+        }
     }
-    if (!(fabs(worst) < 0.15)) {
-        fprintf(stderr, "ERROR: source transmission: %s and %s do not have the same absorbers: the mean optical depths differ "
-                "by %.1f%% at %.2f cMpc\n", ST_PATH, TR_FILE, 100 * worst, rw);
-        MPI_Abort(MPI_COMM_WORLD, 1);
-    }
-    printf("  source transmission: %s, %d radii to %.1f cMpc; mean optical depth within %.1f%% of the receiver side (at %.2f cMpc)\n",
-           ST_PATH, ST_NR, ST_R[ST_NR - 1], 100 * fabs(worst), rw);
+    printf("  source transmission: %s, %d radii to %.1f cMpc; mean optical depth within %.1f%% of the receiver side (at %.2f cMpc), "
+           "beyond 8 voxels %.1f%% (at %.2f cMpc)\n",
+           ST_PATH, ST_NR, ST_R[ST_NR - 1], 100 * fabs(worst[0]), rw[0], 100 * fabs(worst[1]), rw[1]);
     fflush(stdout);
 #endif
     ST_G = g; ST_K[0] = ST_K[1] = -1;
