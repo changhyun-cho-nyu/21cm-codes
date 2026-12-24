@@ -34,7 +34,15 @@ Method (approximation: J_star,j(x) = R_j(z) J_star,fid(x) in every pixel)
          check: every scan block's fiducial sum V and sum V dT_b must equal the gas-cell scan's (same cells, J,
          physics), to --tol-sum.
 4. table : every box-merge result and map640 row -> one CSV (+ PNG with --png). --box-dir: the box results of another
-         directory (the gas-cell rows do not depend on the grid of the map rows).
+         directory (the gas-cell rows do not depend on the grid of the map rows); --map-dir, --he-dir: the map rows and the
+         He gas-cell rows from other directories.
+
+1280^3 He J (2026-12-24, run_he_last1280.sh): its J code absorbs the light of each source on its way out (attribute
+source_transmission), so the box-mean gas transmission is not the weight of the shells any more. R then repeats the shell
+sum of compute_Jalpha_He.c with the fraction of the starlight that is left at each distance: the values the J run printed
+("light left", --logs) and, inside the first shell, the same mean from the source transmission and SFR_eff files
+(--sfr-he). The sum must give the file's J_scalar_attenuated to --tol-J. Approximation: the fraction left is that of the
+production stars for every metallicity. box: a scan without cubes names its J files; --nproc processes share the rows.
 
 Usage (ORCD; job scripts run_metal_*.sh)
 -----
@@ -64,7 +72,7 @@ except ImportError:
     pass
 
 import check_J_mean as CJ
-from tb_physics import X_H, M_H
+from tb_physics import X_H, M_H, Y_HE
 
 LINES = ("H", "He")
 NU_LL = {"H": CJ.NU_LL, "He": 1.31583e16}           # compute_Jalpha.c / compute_Jalpha_He.c
@@ -203,6 +211,97 @@ def read_trans(path):
                 float(f.attrs["Redshift"]))
 
 
+def light_left_log(logs, jfile):
+    """{2: (R, f), 4: (R, f)}: the fraction f of the starlight left at R [cMpc] printed by the J run that wrote jfile, for the
+    line n = 2 and the lines n >= 4 (one curve: the same source transmission file, and z' depends on R alone)"""
+    import re
+    found = []
+    for p in sorted(glob.glob(logs)):
+        with open(p, errors="replace") as f:
+            t = f.read()
+        if re.search(rf"^Writing \S*/{re.escape(os.path.basename(jfile))}(\.part)?\.\.\.", t, re.M) and "Done. Elapsed" in t:
+            found.append((p, t))
+    if len(found) != 1:
+        sys.exit(f"STOP: {len(found)} finished J logs for {jfile} in {logs}: {[p for p, _ in found]}")
+    out = {2: {}, 4: {}}
+    for n, R, f in re.findall(r"n= *(\d+) R = +([\d.]+) cMpc z' = [\d.]+: light left ([\d.]+)", found[0][1]):
+        out[2 if int(n) == 2 else 4].setdefault(float(R), []).append(float(f))
+    for g, d in out.items():
+        if len(d) < 15:
+            sys.exit(f"STOP: only {len(d)} radii of the light left for the lines n {'=' if g == 2 else '>='} {g} in {found[0][0]}")
+    return {g: (np.array(sorted(d)), np.array([np.mean(d[R]) for R in sorted(d)])) for g, d in out.items()}, found[0][0]
+
+
+def light_left_near(src, sfr_dir, snap, z_obs, R_in):
+    """the light left at the radii of the source transmission file up to R_in (inside the first shell): sum(SFR_eff T) /
+    sum(SFR_eff) with SFR_eff at z_obs. Returns {2: (R, f), 4: (R, f)}"""
+    p = os.path.join(sfr_dir, f"StarFormationRate_{snap:03d}.hdf5")
+    with h5py.File(p, "r") as f:
+        if abs(float(f["Header"].attrs["Redshift"]) - z_obs) > 1e-4:
+            sys.exit(f"STOP: {p} is not at z = {z_obs}")
+        s = np.maximum(f[CJ.DSET][()], 0.0)
+    out = {}
+    for g in (2, 4):
+        with h5py.File(src.replace("{2,4}", str(g)), "r") as f:
+            r, d = f["r_cMpc"][()], f["T"]
+            if abs(float(f.attrs["Redshift"]) - z_obs) > 1e-4 or (g == 2) != (float(f.attrs["E_eV"]) < 45.0):
+                sys.exit(f"STOP: {f.filename}: other redshift or line")
+            if d.shape[1:] != s.shape:
+                sys.exit(f"STOP: {f.filename} is {d.shape}, SFR_eff {s.shape}")
+            ks = [k for k in range(len(r)) if r[k] <= R_in * (1 + 1e-6)]
+            tot, S = 0.0, np.zeros(len(ks))
+            for i0 in range(0, s.shape[0], 64):
+                b = s[i0:i0 + 64].astype(np.float64)
+                tot += b.sum()
+                for q, k in enumerate(ks):
+                    S[q] += (b * d[k, i0:i0 + 64]).sum()
+            out[g] = (r[ks], S / 65535.0 / tot)
+    return out
+
+
+class LightLeft:
+    """fraction of the starlight left at R: linear in R from 1 at R = 0 to the first radius (as the J code), then a smooth
+    monotonic curve in ln R through the values near the source and those of the J log; beyond the last one its last slope
+    d ln f / dR is kept"""
+    def __init__(self, near, log):
+        from scipy.interpolate import PchipInterpolator
+        self.R = np.concatenate([near[0], log[0][log[0] > near[0][-1]]])
+        self.f = np.concatenate([near[1], log[1][log[0] > near[0][-1]]])
+        self.p = PchipInterpolator(np.log(self.R), self.f)
+        a, b = (max(v, 1e-6) for v in self.f[-2:])
+        self.slope = min(np.log(b / a) / (self.R[-1] - self.R[-2]), 0.0)
+
+    def __call__(self, R):
+        R = np.asarray(R, float)
+        x = np.clip(R, self.R[0], self.R[-1])
+        v = np.where(R < self.R[0], 1.0 + (self.f[0] - 1.0) * R / self.R[0], self.p(np.log(x)))
+        return v * np.exp(self.slope * np.maximum(R - self.R[-1], 0.0))
+
+
+def shells_J(b, z_obs, box_mpc, N, left):
+    """box-mean J of BandMeanJ b as the shell sum of compute_Jalpha_He.c on an N^3 grid (check_J_mean.BoxMeanJ.shell_rep),
+    each shell times left[2 or 4](R): the light of the stars left at R"""
+    J = 0.0
+    for n in range(2, CJ.N_MAX + 1):
+        if CJ.F_REC[n] == 0.0:
+            continue
+        zmax = min(CJ.z_max_lyman(z_obs, n), b.zs[0])
+        if zmax <= z_obs:
+            continue
+        Rmax, Rmin = float(CJ.comoving_Mpc(z_obs, np.array([zmax]), 500)[0]), box_mpc / N
+        nlog = CJ.N_SHELLS if Rmax > Rmin else 0
+        i = np.arange(-1, nlog)
+        e = np.exp(np.log(Rmin) + np.arange(nlog + 1) * (np.log(Rmax / Rmin) / nlog if nlog else 0.0))
+        Rlo = np.concatenate([[0.0], e[:-1]])
+        Rhi = np.concatenate([[min(Rmin, Rmax)], e[1:]])
+        Rm = 0.5 * (Rlo + Rhi)
+        zp = CJ.R_to_z(z_obs, zmax, Rm)
+        zlo = np.where(i < 0, z_obs, CJ.R_to_z(z_obs, zmax, Rlo))
+        zhi = np.where(i == nlog - 1, zmax, CJ.R_to_z(z_obs, zmax, Rhi))
+        J += np.sum(b.integrand(zp, z_obs, n) * (zhi - zlo) * left[2 if n == 2 else 4](Rm))
+    return J
+
+
 def cmd_R(a):
     from make_SFR_eff import build_W, t_of_z
     from make_Z_snapshots import bpass_band_rates, BPASS_FILE
@@ -246,7 +345,7 @@ def cmd_R(a):
         print(f"  {line}: <SFR_eff_j>/<SFR_eff_fid> at z = " + ", ".join(f"{zs[i]:.2f}" for i in k) + ": " +
               "; ".join(f"Z={zlabel(Zg[j])} " + "/".join(f"{meanE[line][1 + j, i] / Ef[i]:.3f}" if Ef[i] > 0 else "-"
                                                          for i in k) for j in (0, 6, 12)))
-    out_rows = []
+    out_rows, bad = [], []
     for line in a.lines:
         if a.snaps:
             snaps = a.snaps
@@ -262,8 +361,22 @@ def cmd_R(a):
             at = j_attrs(jf) if jf else {}
             if jf and abs(float(at.get("Redshift", z_obs)) - z_obs) > 1e-4:
                 sys.exit(f"STOP: {jf} is at z = {at['Redshift']}, snapshot {s} at z = {z_obs}")
-            trans = None
-            if line == "He":
+            trans = left = None
+            src = str(at.get("source_transmission", "")).split(":")[0].strip()
+            if line == "He" and src:                  # the J code absorbed the light of each source on its way out
+                if not (a.logs and a.sfr_he):
+                    sys.exit(f"STOP: {jf} has the absorption from each source outwards: give --logs and --sfr-he")
+                with h5py.File(jf, "r") as f:
+                    NJ = CJ_first_3d(f).shape[0]
+                box_mpc = float(at["BoxSize_cMpc"])
+                lg, fn = light_left_log(a.logs, jf)
+                near = light_left_near(src, a.sfr_he, s, z_obs, box_mpc / NJ)
+                left = {g: LightLeft(near[g], lg[g]) for g in (2, 4)}
+                print(f"  {s}: light left from {fn}; near the stars, R = " + ", ".join(f"{x:.3f}" for x in near[2][0]) +
+                      " cMpc: n = 2 " + ", ".join(f"{x:.4f}" for x in near[2][1]) + "; n >= 4 " +
+                      ", ".join(f"{x:.4f}" for x in near[4][1]) + f"; first of the log, R = {lg[2][0][0]:.2f}: {lg[2][1][0]:.4f}, "
+                      f"R = {lg[4][0][0]:.2f}: {lg[4][1][0]:.4f}")
+            elif line == "He":
                 tp = None
                 if a.trans_dir:
                     tp = os.path.join(a.trans_dir, f"transmission_He_{s:03d}.hdf5")
@@ -288,15 +401,20 @@ def cmd_R(a):
             u = unit if unit is not None else 1.0
             for v in range(1 + nZ):
                 eps = base if v == 0 else one_hot_emissivity(base, v - 1)
-                Jv.append(BandMeanJ(line, zs, meanE[line][v], eps, u, trans).conv(z_obs, a.order))
+                b = BandMeanJ(line, zs, meanE[line][v], eps, u, trans)
+                Jv.append(b.conv(z_obs, a.order) if left is None else shells_J(b, z_obs, box_mpc, NJ, left))
             Jv = np.array(Jv)
             R = np.where(Jv[0] > 0, Jv / np.where(Jv[0] > 0, Jv[0], 1.0), 1.0)
-            ref = at.get("J_scalar_attenuated" if line == "He" and trans is not None else "J_mean")
+            ref = at.get("J_scalar_attenuated" if line == "He" and (trans is not None or left is not None) else "J_mean")
             chk = Jv[0] / float(ref) if (unit is not None and ref not in (None, 0) and float(ref) > 0) else np.nan
             print(f"  {s:4d} {z_obs:8.4f}   {chk:10.5f}          " + " ".join(f"{r:7.4f}" for r in R[1:]), flush=True)
+            if left is not None and not abs(chk - 1.0) <= a.tol_J:
+                bad.append(f"{s} ({chk:.4f})")
             out_rows.append(dict(line=line, snap=s, z=repr(float(z_obs)), J_file=jf or "", J_file_ref=ref if ref is not None else "",
-                                 J_conv_fid=repr(float(Jv[0])), conv_over_file=chk, transmission=int(trans is not None),
+                                 J_conv_fid=repr(float(Jv[0])), conv_over_file=chk, transmission=2 if left is not None else int(trans is not None),
                                  **{f"R_{j:02d}": repr(float(R[1 + j])) for j in range(nZ)}))
+    if bad:
+        sys.exit(f"STOP: the shell sum is not J_scalar_attenuated to --tol-J {a.tol_J:g} (needs --unit-from) at {', '.join(bad)}")
     if not out_rows:
         sys.exit("STOP: no snapshots (give --snaps or a --jdir with stellar J files)")
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
@@ -546,6 +664,26 @@ def rel_diff(Jrep, Jstored):
     return float(np.max(np.abs(Jrep.astype(np.float64) - Jst) / np.maximum(np.abs(Jst), 1e-300)))
 
 
+def recorded_J(a, A, S, Rtab):
+    """the J files of a scan without cubes, by the names it recorded (box-merge then compares every row block with the scan)"""
+    if "J_files" not in A or int(A.get("J_interp", 0)) or int(A.get("J_grid", 0)):
+        sys.exit("STOP: this scan has no stored cells and no plain list of J files")
+    nm = sval(A["J_files"]).split(";")
+    js = jsnap_of(nm[0], a.line)
+    if len(nm) != 2 or js is None or nm[1] != nm[0].replace(f"Jalpha_{a.line}_", f"Jalpha_AGN_{a.line}_"):
+        sys.exit(f"STOP: not a stellar and its AGN J file: {nm}")
+    ps, pa = (find_file(a.jdir, x) for x in nm)
+    if ps is None or pa is None or sum(os.path.exists(os.path.join(d, nm[0])) for d in a.jdir) != 1:
+        sys.exit(f"STOP: {nm} not found once in {a.jdir}")
+    with open(a.rcsv) as f:
+        rj = {(r["line"], int(r["snap"])): r["J_file"] for r in csv.DictReader(l for l in f if not l.startswith("#"))}
+    if os.path.basename(rj.get((a.line, js), "")) != nm[0]:
+        sys.exit(f"STOP: {a.rcsv} has R for {rj.get((a.line, js))!r}, the scan used {nm[0]}")
+    J = [dict(render=js, w=1.0, R=R_of(Rtab, a.line, js, S.z), Js=load_3d(ps, S.z), Ja=load_3d(pa, S.z), ps=ps, pa=pa)]
+    print(f"J of the scan: {ps} + {pa}; R = " + " ".join(f"{x:.4f}" for x in J[0]["R"][1:]), flush=True)
+    return J, False
+
+
 def resolve_J(a, A, fs, S, order, Rtab):
     """the J files the gas-cell scan used (recorded names, else the J render near render_snap whose J reproduces the
     stored J exactly), loaded, with R of each side; also whether the scan interpolated J in z between two renders"""
@@ -671,10 +809,62 @@ def task_rows(A_all, task, split):
     return b, sub, int(e[sub]), int(e[sub + 1]), blocks[b]
 
 
+def he_variants(P, c, sl):
+    """dT_b(J) of the He line for the cells sl of c: tb_physics.Line.tb, with everything that does not depend on J done
+    once (x_a is x_a(J = 1) times J). The same operations in the same order as Line.tb: the same numbers"""
+    rho, T, L = c["rho"][sl], c["T"][sl], P.L
+    nH = X_H * rho * P.rho_unit * (1.0 + P.z)**3 / M_H
+    sig = (c["fII"][sl] / Y_HE) * rho / P.rho_mean
+    _, xc, xa1 = L.tb(sig, nH, T, c["xHII"][sl], c["fII"][sl], c["fIII"][sl], np.ones_like(rho))
+    Psig = L.P * sig
+
+    def tb(J):
+        xa = xa1 * J
+        TS = (1.0 + xc + xa) / (1.0 / L.Tg + (xc + xa) / T)
+        return Psig * (1.0 - L.Tg / TS)
+    return tb
+
+
+_B = {}                                                # box: what _box_rows needs (forked processes inherit it)
+
+
+def _box_rows(i0):
+    """the cells of the rows i0 .. i0 + a.rows - 1: their number, sum V and sum V dT_b of every variant"""
+    from test_cells_Tb import Snapshot, prep_cells, render_index
+    b = _B
+    a, P, J, interp, nZ, nv = b["a"], b["P"], b["J"], b["interp"], b["nZ"], b["nv"]
+    if b["pid"] != os.getpid():                        # its own file handles
+        b["pid"], b["S"] = os.getpid(), Snapshot(a.snapdir, a.snap)
+        b["S"].open_sources()
+    S = b["S"]
+    i1 = min(b["r1"], i0 + a.rows)
+    c = prep_cells(S, i0, i1)
+    i, j, k = render_index(c["pos"], S.box, b["N"], b["order"])
+    del c["pos"]
+    # the scan's J (test_cells_Tb load_J / J_at float32 operations), then the stellar part per side
+    tot = [np.float32(0) + s_["Js"][i, j, k] + s_["Ja"][i, j, k] for s_ in J]
+    Jc = (tot[0] if not interp else ((1.0 - J[1]["w"]) * tot[0] + J[1]["w"] * tot[1]).astype(np.float32)).astype(np.float64)
+    Jstar = [s_["w"] * s_["Js"][i, j, k].astype(np.float64) for s_ in J]
+    Jagn = [s_["w"] * s_["Ja"][i, j, k].astype(np.float64) for s_ in J]
+    del i, j, k, tot
+    V = c["V"]
+    SVtb = np.zeros(nv)
+    sls = [slice(c0, c0 + a.chunk) for c0 in range(0, len(V), a.chunk)]
+    he = [he_variants(P, c, sl) for sl in sls] if a.line == "He" else None
+    for v in range(nv):
+        Jv = variant_J(v, nZ, Jc, Jstar, Jagn, [s_["R"] for s_ in J])
+        for q, sl in enumerate(sls):
+            tb = he[q](Jv[sl]) if he else P.tb(c["rho"][sl], c["T"][sl], c["xHII"][sl], c["fII"][sl], c["fIII"][sl], Jv[sl])
+            if not np.all(np.isfinite(tb)):
+                raise ValueError(f"non-finite dT_b in rows {i0}-{i1}, variant {v}")
+            SVtb[v] += np.sum(V[sl] * tb)
+    return i1 - i0, float(V.sum()), SVtb
+
+
 def cmd_box(a):
     """one task: rows r0..r1 of the full snapshot (all cells there), dT_b for the fiducial J, the 13 Z, J_AGN only and
     J = 0"""
-    from test_cells_Tb import Snapshot, Phys, prep_cells, render_index
+    from test_cells_Tb import Snapshot, Phys
     Zg, Rtab = read_R(a.rcsv)
     fs, A, A_all = scan_files(a)
     S = Snapshot(a.snapdir, a.snap)
@@ -695,7 +885,7 @@ def cmd_box(a):
     b, sub, r0, r1, blk = task_rows(A_all, a.task, a.split)
     if a.max_rows:
         r1 = min(r1, r0 + a.max_rows)
-    J, interp = resolve_J(a, A, fs, S, order, Rtab)
+    J, interp = resolve_J(a, A, fs, S, order, Rtab) if int(A["n_cube"]) else recorded_J(a, A, S, Rtab)
     N = J[0]["Js"].shape[0]
     nZ = len(Zg)
     nv = 1 + nZ + len(EXTRA)
@@ -708,33 +898,33 @@ def cmd_box(a):
     SVtb = np.zeros(nv)
     ncell = 0
     t0 = time.time()
-    for i0 in range(r0, r1, a.rows):
-        i1 = min(r1, i0 + a.rows)
-        c = prep_cells(S, i0, i1)
-        i, j, k = render_index(c["pos"], S.box, N, order)
-        del c["pos"]
-        # the scan's J (test_cells_Tb load_J / J_at float32 operations), then the stellar part per side
-        tot = [np.float32(0) + s_["Js"][i, j, k] + s_["Ja"][i, j, k] for s_ in J]
-        Jc = (tot[0] if not interp else ((1.0 - J[1]["w"]) * tot[0] + J[1]["w"] * tot[1]).astype(np.float32)).astype(np.float64)
-        Jstar = [s_["w"] * s_["Js"][i, j, k].astype(np.float64) for s_ in J]
-        Jagn = [s_["w"] * s_["Ja"][i, j, k].astype(np.float64) for s_ in J]
-        del i, j, k, tot
-        V = c["V"]
-        SV += V.sum()
-        for v in range(nv):
-            Jv = variant_J(v, nZ, Jc, Jstar, Jagn, [s_["R"] for s_ in J])
-            for c0 in range(0, len(V), a.chunk):
-                sl = slice(c0, c0 + a.chunk)
-                tb = P.tb(c["rho"][sl], c["T"][sl], c["xHII"][sl], c["fII"][sl], c["fIII"][sl], Jv[sl])
-                if not np.all(np.isfinite(tb)):
-                    sys.exit(f"STOP: non-finite dT_b in rows {i0}-{i1}, variant {v}")
-                SVtb[v] += np.sum(V[sl] * tb)
-        ncell += i1 - i0
-        el = time.time() - t0
-        print(f"  rows {i0 - r0 + (i1 - i0):,}/{r1 - r0:,}: {el / 60:.1f} min; {el / ncell * 1e6:.2f} us per cell "
-              f"({nv} variants); <dT_b> fid {SVtb[0] / SV:+.6g}, Z={zlabel(Zg[0])} {SVtb[1] / SV:+.6g}, "
-              f"Z={zlabel(Zg[-1])} {SVtb[nZ] / SV:+.6g}, no_star {SVtb[nZ + 1] / SV:+.6g}, no_J {SVtb[nZ + 2] / SV:+.6g}",
-              flush=True)
+    starts = list(range(r0, r1, a.rows))
+    _B.clear()
+    _B.update(a=a, S=S, P=P, J=J, interp=interp, N=N, order=order, nZ=nZ, nv=nv, r1=r1, pid=os.getpid())
+    pool = None
+    if a.nproc > 1:
+        import concurrent.futures as cf
+        import multiprocessing as mp
+        S.f.close(); S.f = S.g = None                  # nothing of the snapshot open when the processes fork
+        pool = cf.ProcessPoolExecutor(min(a.nproc, len(starts)), mp_context=mp.get_context("fork"))
+        res = pool.map(_box_rows, starts)              # a killed process raises, it does not hang
+    else:
+        res = map(_box_rows, starts)
+    every = max(1, len(starts) // 50) if a.nproc > 1 else 1
+    for m, (n_, sv_, svtb_) in enumerate(res):         # in the order of the rows: the sums do not depend on --nproc
+        SV += sv_
+        SVtb += svtb_
+        ncell += n_
+        if m % every == 0 or m == len(starts) - 1:
+            el = time.time() - t0
+            print(f"  rows {ncell:,}/{r1 - r0:,}: {el / 60:.1f} min; {el / ncell * 1e6:.2f} us per cell "
+                  f"({nv} variants); <dT_b> fid {SVtb[0] / SV:+.6g}, Z={zlabel(Zg[0])} {SVtb[1] / SV:+.6g}, "
+                  f"Z={zlabel(Zg[-1])} {SVtb[nZ] / SV:+.6g}, no_star {SVtb[nZ + 1] / SV:+.6g}, no_J {SVtb[nZ + 2] / SV:+.6g}",
+                  flush=True)
+    if pool is not None:
+        pool.shutdown()
+    if ncell != r1 - r0:
+        sys.exit(f"ERROR: {ncell} cells summed, not {r1 - r0}")
     rate = (time.time() - t0) / max(ncell, 1)
     if a.max_rows:
         nall = S.n
@@ -832,13 +1022,17 @@ def cmd_box_merge(a):
 # ---------------------------------------------------------------------------------------------------------------------
 def cmd_table(a):
     rows = []
-    maps = sorted(glob.glob(os.path.join(a.out, "H[0-9]*_*.csv")))
+    mapd = a.map_dir or a.out
+    maps = sorted(glob.glob(os.path.join(mapd, "H[0-9]*_*.csv")))
     grids = {os.path.basename(p).split("_")[0] for p in maps}
     if len(grids) > 1:
-        sys.exit(f"ERROR: {a.out} has map rows of different grids ({', '.join(sorted(grids))}): one directory per grid")
+        sys.exit(f"ERROR: {mapd} has map rows of different grids ({', '.join(sorted(grids))}): one directory per grid")
     boxd = a.box_dir or a.out
-    boxes = sorted(glob.glob(os.path.join(boxd, "box_*", "box_*_[0-9]*.csv")))
-    print(f"{len(maps)} map rows ({', '.join(grids) or 'none'}) from {a.out}; {len(boxes)} gas-cell rows from {boxd}")
+    boxes = sorted(glob.glob(os.path.join(boxd, "box_H" if a.he_dir else "box_*", "box_*_[0-9]*.csv")))
+    if a.he_dir:
+        boxes += sorted(glob.glob(os.path.join(a.he_dir, "box_He", "box_He_[0-9]*.csv")))
+    print(f"{len(maps)} map rows ({', '.join(grids) or 'none'}) from {mapd}; {len(boxes)} gas-cell rows from {boxd}"
+          f"{f' (H) and {a.he_dir} (He)' if a.he_dir else ''}")
     for p in maps + boxes:
         with open(p) as f:
             new = list(csv.DictReader(f))
@@ -908,6 +1102,9 @@ def main():
     r.add_argument("--tr-tag", default="tr_sfmask")
     r.add_argument("--trans-dir", help="He: transmission_He_NNN.hdf5 directory (default: the J file's IGM_transmission)")
     r.add_argument("--he-no-trans", action="store_true", help="He without transmission where no file is found")
+    r.add_argument("--logs", help="He J with the absorption from each source outwards: glob of the logs of the J runs")
+    r.add_argument("--sfr-he", help="the same: directory of its SFR_eff files StarFormationRate_NNN.hdf5")
+    r.add_argument("--tol-J", type=float, default=0.02, help="the same: largest difference of the fiducial from the J file")
     r.add_argument("--order", type=int, default=6)
     r.add_argument("--tol-w", type=float, default=1e-4)
     r.add_argument("--out", required=True)
@@ -940,6 +1137,7 @@ def main():
             c.add_argument("--split", type=int, default=1, help="tasks per scan row block")
             c.add_argument("--rows", type=int, default=2_000_000, help="rows read at a time")
             c.add_argument("--chunk", type=int, default=1_000_000, help="cells per dT_b call")
+            c.add_argument("--nproc", type=int, default=1, help="processes sharing the rows (same result for any number)")
             c.add_argument("--max-rows", type=int, help="timing run: only this many rows, nothing written")
             c.add_argument("--tol-j", type=float, default=1e-6)
             c.add_argument("--jsnap", type=int)
@@ -952,6 +1150,8 @@ def main():
     t = sub.add_parser("table")
     t.add_argument("--out", required=True)
     t.add_argument("--box-dir", help="directory of the gas-cell results box_H/, box_He/ (default: --out)")
+    t.add_argument("--map-dir", help="directory of the map rows H640_NNN.csv or H1280_NNN.csv (default: --out)")
+    t.add_argument("--he-dir", help="directory of the He gas-cell results box_He/ (then --box-dir gives only box_H/)")
     t.add_argument("--png", action="store_true")
     a = p.parse_args()
     {"R": cmd_R, "map640": cmd_map640, "box": cmd_box, "box-merge": cmd_box_merge, "table": cmd_table}[a.cmd](a)
