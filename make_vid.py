@@ -25,7 +25,8 @@ Usage
   python make_vid.py vid   --line He --cell-root /orcd/data/mvogelsb/004/chcho --out <dir>     # gas-cell maps
 --cell-root (2026-11-18): the gas-cell-level 3.46 cm maps of test_cells_Tb.py merge instead of --maps:
 <root>/cell_test*/RIN_cell_He_NNN.hdf5 (dataset rin), else cellmap_He_NNN.hdf5 (dataset dTb_cell); z from the file's
-attribute; NNN = full snapshot (the output names use it).
+attribute; NNN = full snapshot (the output names use it). --cell-glob "cells_*": the 1280^3 maps (<root>/cells_<snap>/,
+run_he_stats1280.sh).
 Snapshots that already have both outputs are skipped (resumable).
 """
 import argparse
@@ -100,12 +101,12 @@ def snaps_in(maps):
     return out
 
 
-def cell_maps(root, line):
+def cell_maps(root, line, sub="cell_test*"):
     """{full snapshot: (file, dataset)} of the gas-cell maps: RIN_cell_<line>_NNN.hdf5, else cellmap_<line>_NNN.hdf5"""
     out = {}
     for pat, ds in ((f"cellmap_{line}_*.hdf5", "dTb_cell"), (f"RIN_cell_{line}_*.hdf5", "rin")):
         seen = {}
-        for f in sorted(glob.glob(os.path.join(root, "cell_test*", pat))):
+        for f in sorted(glob.glob(os.path.join(root, sub, pat))):
             s = int(re.search(r"_(\d+)\.hdf5$", f).group(1))
             if s in seen:                     # audit 2026-11-19: was the last one in glob order, silently
                 sys.exit(f"ERROR: full snapshot {s} has two gas-cell maps: {seen[s]} and {f}")
@@ -117,7 +118,7 @@ def cell_maps(root, line):
 def vid(a):
     os.makedirs(a.out, exist_ok=True)
     if a.cell_root:
-        cells = cell_maps(a.cell_root, a.line)
+        cells = cell_maps(a.cell_root, a.line, a.cell_glob)
         names = {s: str(s) for s in cells}
         src = f"gas-cell maps under {a.cell_root}"
     elif a.maps:
@@ -178,6 +179,7 @@ def main():
     q.add_argument("--line", choices=["H", "He"], required=True)
     q.add_argument("--maps", help="directory with RIN_NNN.hdf5 and PS_NNN.out")
     q.add_argument("--cell-root", help="instead of --maps: the gas-cell maps under <root>/cell_test*/ (z from the files)")
+    q.add_argument("--cell-glob", default="cell_test*", help="directories of the gas-cell maps under --cell-root")
     q.add_argument("--out", required=True)
     q.add_argument("--bins", type=int, default=100, help="bin edges per side (the notebook used 100)")
     q.add_argument("--grid", type=int, help="stop if a map is not grid^3")

@@ -64,9 +64,9 @@ def voxel_counts(df, nvox):
 
 def load_map(a):
     if a.cell_root:
-        cells = cell_maps(a.cell_root, a.line)
+        cells = cell_maps(a.cell_root, a.line, a.cell_glob)
         if a.snap not in cells:
-            sys.exit(f"ERROR: no gas-cell {a.line} map for full snapshot {a.snap} under {a.cell_root}/cell_test*")
+            sys.exit(f"ERROR: no gas-cell {a.line} map for full snapshot {a.snap} under {a.cell_root}/{a.cell_glob}")
         fn, ds = cells[a.snap]
         with h5py.File(fn, "r") as f:
             return f[ds][()], float(f.attrs["z"]), f"{fn}:{ds}"
@@ -83,6 +83,7 @@ def main():
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--maps", help="map directory (RIN_<snap>.hdf5, PS_<snap>.out)")
     g.add_argument("--cell-root", help="gas-cell maps under <root>/cell_test*/")
+    p.add_argument("--cell-glob", default="cell_test*", help="directories of the gas-cell maps under --cell-root (1280^3: cells_*)")
     p.add_argument("--out", required=True)
     p.add_argument("--ref", help="directory of the VID figure's VIDs (VID_<line>_NNN.csv): the full-box VID must match")
     p.add_argument("--bins", type=int, default=100)
@@ -120,7 +121,6 @@ def main():
                 rows.append({"box": f"{ix}_{iy}_{iz}", "snap": a.snap, "z": z, **st})
     df = pd.DataFrame(rows)
     df.to_csv(os.path.join(out, "stats.csv.part"), index=False)
-    os.replace(os.path.join(out, "stats.csv.part"), os.path.join(out, "stats.csv"))
 
     sub = df[df["box"] != "full"]
     full = df.iloc[0]
@@ -170,6 +170,7 @@ def main():
                 print(f"  check: full-box VID vs {ref}: {len(r)} vs {len(h)} rows or different sides: DIFFERENT")
             if not (ok and ok_map):
                 sys.exit("STOP: the full-box VID differs from the VID figure's (different map or estimator)")
+    os.replace(os.path.join(out, "stats.csv.part"), os.path.join(out, "stats.csv"))       # only after the checks
     print(f"wrote {out}: VID_full.csv, {len(sub)} VID_sub_*.csv, stats.csv")
 
 

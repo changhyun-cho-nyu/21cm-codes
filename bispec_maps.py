@@ -127,12 +127,12 @@ def run_config(bifft, cfg, m, box, k1, k2, kfac, num_th):
 
 
 # ------------------------------------------------------------------------------------------- the maps
-def cell_maps(root, line):
+def cell_maps(root, line, sub="cell_test*"):
     """as make_vid.cell_maps: {full snapshot: (file, dataset)}; RIN_cell_<line>_NNN wins over cellmap_<line>_NNN"""
     out = {}
     for pat, ds in ((f"cellmap_{line}_*.hdf5", "dTb_cell"), (f"RIN_cell_{line}_*.hdf5", "rin")):
         seen = {}
-        for f in sorted(glob.glob(os.path.join(root, "cell_test*", pat))):
+        for f in sorted(glob.glob(os.path.join(root, sub, pat))):
             s = int(re.search(r"_(\d+)\.hdf5$", f).group(1))
             if s in seen:
                 sys.exit(f"ERROR: full snapshot {s} has two gas-cell maps: {seen[s]} and {f}")
@@ -155,9 +155,9 @@ def load_field(a, s):
             z = float(d.attrs["Redshift"]) if "Redshift" in d.attrs else float(f.attrs.get("Redshift", np.nan))
             return d[()].astype(np.float32), z, fn, text_attr(d.attrs, "content") or "21 cm delta T_b [mK]", None
     if a.field == "He":
-        cells = cell_maps(a.cell_root, "He")
+        cells = cell_maps(a.cell_root, "He", a.cell_glob)
         if s not in cells:
-            raise FileNotFoundError(f"no gas-cell He map for full snapshot {s} under {a.cell_root}/cell_test*")
+            raise FileNotFoundError(f"no gas-cell He map for full snapshot {s} under {a.cell_root}/{a.cell_glob}")
         fn, ds = cells[s]
         with h5py.File(fn, "r") as f:
             d = f[ds]
@@ -363,6 +363,7 @@ def main():
     q.add_argument("--h-maps", default=f"{U}/Tb_maps_prod/H_real_wf")
     q.add_argument("--grid", type=int, help="stop if a map is not grid^3")
     q.add_argument("--cell-root", default=U)
+    q.add_argument("--cell-glob", default="cell_test*", help="directories of the gas-cell maps under --cell-root (1280^3: cells_*)")
     q.add_argument("--dir-a", default=DIR_A)
     q.add_argument("--dir-b", default=DIR_B)
     q.add_argument("--task", type=int, default=0)

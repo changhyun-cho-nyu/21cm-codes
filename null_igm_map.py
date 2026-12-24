@@ -18,6 +18,9 @@ merge: sums the ntask files (stops unless all are there, same order and cuts, ro
        sum V / box^3 and that the pixels with gas are those of the gas-cell density map (cellrho), writes
        <out>/nullmap_NNN.hdf5 (datasets null_all, null_lt100, ... float32, render index order) and deletes nothing.
 
+--workers W (1280^3 grids, 2026-12-24): W processes share the rows of the task and one set of grids in shared memory, with
+       the machinery of test_cells_Tb.py scan --workers; the same sums (each pixel to the rounding of a float64 sum).
+
   python -u null_igm_map.py scan --snapdir D --snap 158 --render <ren_640> --render-snap 705 --max-dz 1e-4 \
       --out <dir> --task T --ntask 8
   python null_igm_map.py merge --snap 158 --out <dir> --ntask 8 --cellrho <cell_test_158/cellrho_158.hdf5>
@@ -31,6 +34,7 @@ import time
 import h5py
 import numpy as np
 
+import test_cells_Tb
 from test_cells_Tb import Snapshot, Phys, choose_order, render_index, render_z
 
 CUTS = (np.inf, 100.0, 30.0, 10.0, 3.0)
@@ -40,8 +44,53 @@ def gname(c):
     return "null_all" if np.isinf(c) else f"null_lt{c:g}"
 
 
+def null_worker(a, starts, r1, order, N, J, G_, igm, locks, nxt, conn):
+    """test_cells_Tb.scan_worker for the null grids: one process of --workers (same blocks, locks and messages)"""
+    S = Snapshot(a.snapdir, a.snap, a.gas_file)                      # its own file handles
+    S.open_sources()
+    P = Phys(S, "He", 1)
+    edges = [(q * N // len(locks)) * N * N for q in range(len(locks) + 1)]
+    while True:
+        with nxt.get_lock():
+            q = nxt.value
+            nxt.value += 1
+        if q >= len(starts):
+            break
+        i0 = int(starts[q]); i1 = min(r1, i0 + a.chunk)
+        pos = S.read("Coordinates", i0, i1)
+        m, rho = S.read("Masses", i0, i1), S.read("Density", i0, i1)
+        sf = S.read("StarFormationRate", i0, i1) > 0
+        V = m / rho
+        dl = rho / P.rho_mean
+        i, j, k = render_index(pos, S.box, N, order)
+        lin = (i * N + j) * N + k
+        del pos, i, j, k, m, rho
+        w = np.where(sf, 0.0, V * dl**2)
+        # the cells sorted by pixel: one sum per pixel, then each pixel is added once
+        perm = np.argsort(lin, kind="stable")
+        lin = lin[perm]
+        first = np.flatnonzero(np.concatenate([[True], lin[1:] != lin[:-1]]))
+        pix = lin[first]
+        s = {g: np.add.reduceat((V if g == "V" else w * (dl < igm[g]))[perm], first) for g in G_}
+        cut = np.searchsorted(pix, edges)
+        for n in range(len(locks)):
+            n = (n + q) % len(locks)
+            sl = slice(cut[n], cut[n + 1])
+            if sl.start < sl.stop:
+                with locks[n]:
+                    for g in G_:
+                        G_[g][pix[sl]] += s[g][sl]
+        sV, sw = float(V.sum()), float(w.sum())
+        if not (np.isfinite(sV) and np.isfinite(sw)):
+            raise ValueError(f"rows {i0}-{i1}: sum V = {sV}, sum V (1+delta)^2 = {sw}")
+        conn.send((q, i1 - i0, sV, sw))
+    conn.close()
+
+
 def scan(a):
     S = Snapshot(a.snapdir, a.snap, a.gas_file)
+    if a.workers < 1 or a.chunk < 1:
+        sys.exit("ERROR: --workers and --chunk must be positive")
     if not 0 <= a.task < a.ntask:
         sys.exit(f"ERROR: --task {a.task} outside 0..{a.ntask - 1}")
     zr = render_z(a.render, a.render_snap)
@@ -62,10 +111,17 @@ def scan(a):
     print(f"snapshot {a.snap} z = {S.z:.5f}, task {a.task}/{a.ntask}: rows {r0:,}-{r1:,} of {S.n:,}; render {a.render_snap}")
     order = choose_order(S, (r0, min(r1, r0 + 5_000_000)), Rd, S.box)
     del Rd
-    G = {"V": np.zeros(N**3)}
-    G.update({gname(c): np.zeros(N**3) for c in CUTS})
     t0 = time.time()
-    for i0 in range(r0, r1, a.chunk):
+    if a.workers > 1:
+        test_cells_Tb.scan_worker = null_worker                      # what scan_parallel starts
+        cuts = {gname(c): c for c in CUTS}
+        G, _, _, n = test_cells_Tb.scan_parallel(a, S, r0, r1, order, N, None, ["V"] + list(cuts), cuts, t0)
+        if n != r1 - r0:
+            sys.exit(f"ERROR: {n:,} cells added, expected {r1 - r0:,}")
+    else:
+        G = {"V": np.zeros(N**3)}
+        G.update({gname(c): np.zeros(N**3) for c in CUTS})
+    for i0 in range(r0, r1, a.chunk) if a.workers == 1 else ():
         i1 = min(r1, i0 + a.chunk)
         pos = S.read("Coordinates", i0, i1)
         m, rho = S.read("Masses", i0, i1), S.read("Density", i0, i1)
@@ -156,6 +212,7 @@ def main():
     q.add_argument("--task", type=int, required=True)
     q.add_argument("--ntask", type=int, required=True)
     q.add_argument("--chunk", type=int, default=50_000_000)
+    q.add_argument("--workers", type=int, default=1, help="processes sharing the rows and the grids of this task")
     m = sub.add_parser("merge")
     m.add_argument("--snap", type=int, required=True)
     m.add_argument("--out", required=True)
