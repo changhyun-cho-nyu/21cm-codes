@@ -36,9 +36,10 @@ if [ $LINE = recv ]; then
     [ $GAS = evolving ] && [ "$CHECK" = 0 ] || { echo "ERROR: LINE=recv is for the evolving gas, without CHECK"; exit 1; }
     DIR=$ROOT/trans_evo; OUT=$DIR/transmission_He_$RENDER.hdf5
 fi
-# render:redshift of the full snapshots, late to early
+# render:redshift of the full snapshots, late to early; the last one (full snapshot 24, no render at its redshift) only marks
+# where the gas of render 114 ends on the path of 156
 FULL="705:2.998 672:3.126 641:3.250 614:3.365 582:3.50 552:3.63 528:3.75 516:3.86 501:4.004 476:4.25 452:4.50 428:4.75 406:5.00
- 386:5.23 364:5.50 346:5.73 326:5.99 304:6.29 280:6.63 256:6.99 226:7.46 209:8.00 184:8.90 156:10.01 114:11.93"
+ 386:5.23 364:5.50 346:5.73 326:5.99 304:6.29 280:6.63 256:6.99 226:7.46 209:8.00 184:8.90 156:10.01 114:11.93 snap24:15.02"
 
 source ~/.bashrc
 set -eo pipefail

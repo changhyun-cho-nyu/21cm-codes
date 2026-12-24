@@ -10,7 +10,7 @@
 #
 # 1280^3 production of the 3.46 cm gas-cell maps with Lumina's absorber rule (user, 2026-12-17; JALPHA_NOTES 4.5):
 # the He II Lyman-band absorbers from the gas cells, only the star-forming cells transparent (B1280 of the snapshot-136
-# test, run_opacity_1280.sh), at the full snapshots with He J (48 .. 158; 36 has J = 0). Everything in $ROOT.
+# test, run_opacity_1280.sh), at the full snapshots with He J (48 .. 158; 36 has J = 0, its gas is only on the light path of 48). Everything in $ROOT.
 # This script makes the absorbers; the other steps use the existing scripts with RES=1280:
 #   1. absorbers   SNAP=... MODE=cells sbatch --mem=64G  --time=12:00:00 --array=0-15 run_he1280.sh
 #                  SNAP=... MODE=merge sbatch --mem=128G --time=6:00:00  run_he1280.sh   (after the cells job)
@@ -34,9 +34,10 @@ ROOT=${HE1280_ROOT:-/orcd/data/mvogelsb/004/chcho/He1280}
 NTASK=16
 CONDA_ENV=jupyter_env
 # full snapshot -> render at the same z: the render_snap of the production scans (cell_test_SSS/scan_*, checked
-# 2026-12-17; 136 -> 501 from cell_test). 36 (z = 11.93, render 114) has no He J (J = 0): no absorbers needed.
-SNAPS=(48 57 66 74 80 86 92 97 102 106 111 116 121 126 131 136 139 141 144 146 150 152 155 158)
-RENDS=(156 184 209 226 256 280 304 326 346 364 386 406 428 452 476 501 516 528 552 582 614 641 672 705)
+# 2026-12-17; 136 -> 501 from cell_test). 36 (z = 11.93, render 114) has no He J (J = 0); its absorbers are on the n = 2
+# light path of 48, which reaches z = 12.05 (2026-12-24).
+SNAPS=(36 48 57 66 74 80 86 92 97 102 106 111 116 121 126 131 136 139 141 144 146 150 152 155 158)
+RENDS=(114 156 184 209 226 256 280 304 326 346 364 386 406 428 452 476 501 516 528 552 582 614 641 672 705)
 
 source ~/.bashrc
 set -eo pipefail
