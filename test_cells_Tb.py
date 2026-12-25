@@ -21,7 +21,9 @@ with tb_physics.py (the physics of the C codes). The repackaged snapshots are no
          - checks: the cells deposited at 640^3 against the render Density, T, x_HII, f_HeII;
          - WHOLE BOX: <dT_b> of the production calculation (render inputs) vs the cell level (exact: volume-
            weighted mean over all cells), and P(k), r(k) of the production map vs the cell-level map at 640^3
-           (each pixel the volume-weighted mean of its cells' dT_b);
+           (each pixel the sum of volume x dT_b of its cells / the pixel volume, --map-norm pixel, from 2026-12-25;
+           before: / the summed volume of its cells, --map-norm gas, whose map mean is below the cell mean, by
+           2.1% at 1280^3 and 0.7% at 640^3 for snapshot 158, check_map_norm.py);
          - CUBES: the ladder, cells grouped by centre into 320^3 ... 10240^3 pixels (density sum(m)/sum(V),
            mass-weighted T and fractions, volume-weighted J), dT_b of the averages; ratio to the cell level with a
            jackknife over cubes; variance of the maps smoothed to 320^3 and 640^3 pixels.
@@ -694,6 +696,7 @@ def ladder(c, P, box, R_tb, order, N):
 
 
 def merge(a):
+    print(f"map normalisation: {a.map_norm}", flush=True)              # submit_redo_norm1280.sh looks for this line
     S = Snapshot(a.snapdir, a.snap, a.gas_file)
     P = Phys(S, a.line, a.spin_model)
     box, z, unit = S.box, S.z, P.L.unit
@@ -784,13 +787,18 @@ def merge(a):
         G_.pop(g, None)
     mc = ok = None
     # whole box: cell level vs production
-    cellmap = np.where(G_["V"] > 0, G_["V_tb"] / np.maximum(G_["V"], 1e-300), R_tb).astype(np.float32)
-    n_empty = int((G_["V"] == 0).sum())                # pixels with no cell centre: production value (recorded in the maps)
+    # pixel: sum V dT_b / pixel volume, keeps the sum of V dT_b, so the map mean is the cell-level mean (user, 2026-12-25)
+    n_empty = int((G_["V"] == 0).sum())                # pixels with no cell centre (recorded in the maps)
+    if a.map_norm == "pixel":
+        cellmap = (G_["V_tb"] / vpix).astype(np.float32)               # 0 without a cell centre
+    else:
+        cellmap = np.where(G_["V"] > 0, G_["V_tb"] / np.maximum(G_["V"], 1e-300), R_tb).astype(np.float32)
     if n_empty:
-        print(f"  NOTE: {n_empty:,} pixels hold no cell centre; the cell-level map uses the production value there")
+        print(f"  NOTE: {n_empty:,} pixels hold no cell centre; the cell-level map "
+              + ("is 0 there" if a.map_norm == "pixel" else "uses the production value there"))
     prov = {"line": a.line, "spin_model": a.spin_model, "render_snap": a.render_snap, "snap_full": a.snap,
             "J_files": ";".join(os.path.basename(x) for x in a.J), "J_interp": 1 if a.J_b else 0,
-            "n_empty_pixels_production": n_empty, **({"J_grid": a.J_grid} if a.J_grid else {})}
+            ("n_empty_pixels_zero" if a.map_norm == "pixel" else "n_empty_pixels_production"): n_empty, "map_norm": a.map_norm, **({"J_grid": a.J_grid} if a.J_grid else {})}
     if a.J_b:
         prov.update({"render_snap_b": a.render_snap_b, "J_b_files": ";".join(os.path.basename(x) for x in a.J_b),
                      "J_weight_b": (z - render_z(a.render, a.render_snap)) / (render_z(a.render, a.render_snap_b)
@@ -799,7 +807,8 @@ def merge(a):
     mean_prod = float(R_tb.astype(np.float64).mean())
     print(f"\n  WHOLE BOX, <dT_b> [{unit}]: production ({N}^3 render inputs) {mean_prod:+.5e}, cell level {mean_cell:+.5e}; "
           f"production / cell = {mean_prod / mean_cell:.4f}")
-    print(f"    (cell-level map at {N}^3: volume-weighted average of the cells in each pixel; its mean "
+    norm_txt = "pixel volume" if a.map_norm == "pixel" else "gas volume in the pixel"
+    print(f"    (cell-level map at {N}^3: sum of V dT_b of the cells in each pixel / {norm_txt}; its mean "
           f"{float(cellmap.astype(np.float64).mean()):+.5e})")
     kc, cnt, Pk, X = spectra([cellmap, R_tb], box / 1e3)
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -811,7 +820,8 @@ def merge(a):
     igm_maps = {}
     for g in sorted((g for g in G_ if g.startswith("V_tb_lt")), key=lambda x: float(x[7:])):
         cut = float(g[7:])
-        mi = np.where(G_["V"] > 0, G_[g] / np.maximum(G_["V"], 1e-300), 0.0).astype(np.float32)
+        mi = (G_[g] / vpix if a.map_norm == "pixel" else
+              np.where(G_["V"] > 0, G_[g] / np.maximum(G_["V"], 1e-300), 0.0)).astype(np.float32)
         igm_maps[cut] = mi
         mean_i = G_[g].sum() / sV
         kc2, cnt2, Pk2, X2 = spectra([mi, R_tb, cellmap], box / 1e3)
@@ -834,13 +844,13 @@ def merge(a):
         with h5py.File(os.path.join(a.out, f"RIN_cell_{a.line}_{a.snap:03d}.hdf5"), "w") as f:
             f["rin"] = cellmap
             f["rin"].attrs["content"] = np.bytes_(f"delta T_b{'^He' if a.line == 'He' else ''} [{unit}], real space; gas-cell level "
-                                                  f"(volume-weighted mean of the Voronoi cells in each pixel), test_cells_Tb.py")
+                                                  f"(sum of V dT_b of the Voronoi cells in each pixel / {norm_txt}), test_cells_Tb.py")
             f.attrs.update({"z": z, "box_ckpc_h": box, "order": order, **prov})
         for cut, mi in igm_maps.items():
             with h5py.File(os.path.join(a.out, f"RIN_cell_igm{cut:g}_{a.line}_{a.snap:03d}.hdf5"), "w") as f:
                 f["rin"] = mi
                 f["rin"].attrs["content"] = np.bytes_(f"delta T_b{'^He' if a.line == 'He' else ''} [{unit}], real space; gas-cell "
-                                                      f"level, only cells with 1 + delta < {cut:g} (sum over them / pixel gas volume)")
+                                                      f"level, only cells with 1 + delta < {cut:g} (sum over them / {norm_txt})")
                 f.attrs.update({"z": z, "box_ckpc_h": box, "order": order, "igm_cut": cut, **prov})
     # cubes: the resolution ladder
     nc = int(A["n_cube"])
@@ -923,6 +933,8 @@ def main():
                    help="also whole-box IGM-only signal grids: cells with 1 + delta < each cut (1 GB per cut per task)")
     q.add_argument("--grids", choices=["full", "slim"], default="full",
                    help="full: 6 640^3 sums incl. the render checks (~7.3 GB per task); slim: volume and volume x dT_b (2.1 GB)")
+    sub.choices["merge"].add_argument("--map-norm", choices=["pixel", "gas"], default="pixel",
+                                      help="divide the sums of V dT_b by the pixel volume, or by the gas volume in the pixel (maps before 2026-12-25)")
     sub.choices["merge"].add_argument("--save-map", action="store_true",
                                       help="write the 640^3 cell-level and production maps (and RIN_cell_<line>_<snap>.hdf5)")
     sub.choices["merge"].add_argument("--allow-partial", action="store_true",

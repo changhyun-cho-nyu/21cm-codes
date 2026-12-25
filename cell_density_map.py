@@ -6,8 +6,8 @@ density power spectrum and the 3.46 cm power spectrum come from the same cells, 
 
 From the scan task files of test_cells_Tb.py (scan_<line>_NNN_TTT.hdf5, --grids full: per-pixel sums over the cells
 whose centres fall in the pixel, render index order):
-    rho_cell(p) = sum m / sum V          (volume-weighted mean of the cells' densities, the weighting of the
-                                          delta T_b cell map, sum V dT_b / sum V)
+    rho_cell(p) = sum m / sum V          (volume-weighted mean of the cells' densities; the delta T_b cell maps
+                                          are sum V dT_b / V_pixel from 2026-12-25)
     delta(p)    = rho_cell(p) / <rho_cell> - 1   (<.> = pixel mean, as ps_from_map.py --overdensity)
 Also printed, not stored: the NGP mass density sum m / V_pixel (mass-conserving; differs where the cells' volumes do
 not fill the pixel) and its correlation with rho_cell. Units: the snapshot's comoving code density.

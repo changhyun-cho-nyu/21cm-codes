@@ -9,6 +9,8 @@ are applied to a quantity WITHOUT x_HeIII, the signal's density weighting:
     null_ltC(p) = sum V (1+delta)^2 [1+delta < C, not star-forming] / sum V      (C = inf ("all"), 100, 30, 10, 3)
 (star-forming cells count 0, as in the He maps). If its partial r(null, x_HeIII | density) is ~ 0, the cut does not
 make the He result.
+The merge divides the sums by the pixel volume instead of sum V (--map-norm pixel, from 2026-12-25), as the He maps of
+test_cells_Tb.py; --map-norm gas is the division by sum V.
 
 scan:  one task = rows edges[task]:edges[task+1] of the snapshot (np.linspace, as test_cells_Tb.py); reads Coordinates,
        Masses, Density, StarFormationRate; pixel = the render index (choose_order on the render Density, as the He
@@ -187,11 +189,14 @@ def merge(a):
     out = os.path.join(a.out, f"nullmap_{a.snap:03d}.hdf5")
     with h5py.File(out + ".part", "w") as f:
         f.attrs.update({k: ref[k] for k in ("snap", "z", "render_snap", "box", "order", "rho_mean")})
-        f.attrs["content"] = "sum V (1+delta)^2 [1+delta < cut, not star-forming] / sum V per pixel"
+        f.attrs["content"] = ("sum V (1+delta)^2 [1+delta < cut, not star-forming] / "
+                              + ("pixel volume" if a.map_norm == "pixel" else "sum V per pixel"))
+        f.attrs["map_norm"] = a.map_norm
+        print(f"  map normalisation: {a.map_norm}")
         Vs = np.maximum(G["V"], 1e-300)
         for c in CUTS:
             g = gname(c)
-            mp = np.where(G["V"] > 0, G[g] / Vs, 0.0)
+            mp = G[g] / (box / N)**3 if a.map_norm == "pixel" else np.where(G["V"] > 0, G[g] / Vs, 0.0)
             f.create_dataset(g, data=mp.astype(np.float32))
             print(f"  {g}: mean {mp.mean():.5e} (volume-weighted <(1+delta)^2 [cut]> = {G[g].sum() / G['V'].sum():.5e})")
     os.replace(out + ".part", out)
@@ -217,6 +222,7 @@ def main():
     m.add_argument("--snap", type=int, required=True)
     m.add_argument("--out", required=True)
     m.add_argument("--ntask", type=int, required=True)
+    m.add_argument("--map-norm", choices=["pixel", "gas"], default="pixel", help="divide by the pixel volume, or by sum V")
     m.add_argument("--cellrho", default=None, help="gas-cell density map of the snapshot (checks the pixels)")
     a = p.parse_args()
     scan(a) if a.mode == "scan" else merge(a)
